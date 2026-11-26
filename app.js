@@ -1,1679 +1,1155 @@
 /* ==========================================================
-    ASETUKSET — PUBLIC R2 URL
+   MÄRKÄTILOJEN KOSTEUSKARTOITUS – FRONTEND v8
+   Rakmentor Oy
+   Ulkoasu ja rakenne samaa perhettä kuin kylpyhuone- ja
+   parvekekaidetarkastus. Tallennettavan datan avaimet ovat
+   samat kuin v7:ssä, joten vanhat kohteet aukeavat sellaisenaan.
 ========================================================== */
+
+/* ----------------------------------------------------------
+   ASETUKSET
+   Tuotanto = massakostis-frontend.pages.dev, kaikki muut osoitteet
+   (esim. dev.massakostis-frontend.pages.dev) käyttävät dev-ympäristöä.
+---------------------------------------------------------- */
 
 const isDev = window.location.hostname !== "massakostis-frontend.pages.dev";
 
 const PUBLIC_URL = isDev
-  ? "https://pub-b2df8ec4cb9c4142a608f7618ac6ec66.r2.dev"
-  : "https://pub-9f421e06dc9f4bd49ae0adcf5690c438.r2.dev"
+    ? "https://pub-b2df8ec4cb9c4142a608f7618ac6ec66.r2.dev"
+    : "https://pub-9f421e06dc9f4bd49ae0adcf5690c438.r2.dev";
 
 const API_URL = isDev
-  ? "https://massakostis-backend-dev-development.up.railway.app"
-  : "https://massakostis-backend-production-9111.up.railway.app";
+    ? "https://massakostis-backend-dev-development.up.railway.app"
+    : "https://massakostis-backend-production-9111.up.railway.app";
 
-console.log("HOST:", window.location.hostname);
-console.log("isDev:", isDev);
-console.log("API_URL:", API_URL);
+console.log("HOST:", window.location.hostname, "| isDev:", isDev, "| API:", API_URL);
 
-/* ==========================================================
-    GLOBAALI TILA
-========================================================== */
+/* ----------------------------------------------------------
+   LOMAKKEEN SISÄLTÖ
+---------------------------------------------------------- */
 
-let kohdeId = null;
-let rappuLista = [];
-let huoneistoLista = [];
-let currentApartmentIndex = 0;
-let LAUSELISTA = {};
-let kaikkiKohteet = [];
-let isLoadingApartment = false;
-let offlineQueue = {};
-let bathroomCounts = {};
-let extraBathrooms = [];
+// Tarkastuskohteet samassa järjestyksessä kuin raportissa
+const OSIOT = [
+    { key: "lattian_kosteus", nimi: "Lattian kosteus" },
+    { key: "seinien_kosteus", nimi: "Seinien kosteus" },
+    { key: "läpiviennit", nimi: "Läpiviennit" },
+    { key: "pinnat", nimi: "Pinnat ja saumat" },
+    { key: "vesikalusteet", nimi: "Vesikalusteet" },
+    { key: "ilmanvaihto", nimi: "Ilmanvaihto" },
+    { key: "ovikynnys", nimi: "Ovikynnys" },
+    { key: "lattiakaivo", nimi: "Lattiakaivo" },
+    { key: "lattiakallistukset", nimi: "Lattiakallistukset" },
+    { key: "erillis-wc", nimi: "Erillis-WC", valinnainen: true },
+    { key: "sauna", nimi: "Sauna", valinnainen: true },
+    { key: "keittiö", nimi: "Keittiö", valinnainen: true }
+];
 
-/* ==========================================================
-    LAUSELISTA
-========================================================== */
+const MATERIAALIT = [
+    { field: "materiaalit_lattia_valinta", muu: "materiaalit_lattia_muu", label: "Lattian pintamateriaali",
+      options: ["Laatta", "Muovimatto", "Epoksi", "Muu"] },
+    { field: "materiaalit_seinat_valinta", muu: "materiaalit_seinat_muu", label: "Seinien pintamateriaali",
+      options: ["Laatta", "Muovitapetti", "Maali", "Pelti", "Muu"] },
+    { field: "materiaalit_katto_valinta", muu: "materiaalit_katto_muu", label: "Katon pintamateriaali",
+      options: ["Betoni", "Kipsilevy", "Paneeli", "Pelti", "Maali", "Muu"] },
+    { field: "materiaalit_vesiputket", multi: true, label: "Vesiputket",
+      options: ["Uppoasennuksena", "Pintavetoina", "Kupari", "Muovi"] },
+    { field: "materiaalit_lampoputket", multi: true, label: "Lämpöputket",
+      options: ["Uppoasennuksena", "Pintavetoina", "Teräs", "Kupari"] },
+    { field: "pintarakenteiden_ika", label: "Arvioitu pintarakenteiden ikä",
+      options: ["0–5 vuotta", "5–10 vuotta", "10–20 vuotta", "20–30 vuotta", "yli 30 vuotta"] }
+];
 
-async function loadLauseet() {
-    const res = await fetch("lauseet.json");
-    LAUSELISTA = await res.json();
-}
-window.addEventListener("load", async () => {
-    console.log("🚀 sivu ladattu");
+const KOKONAISARVIO = [
+    { field: "kayttoika_jaljella", label: "Märkätilan arvioitu jäljellä oleva käyttöikä",
+      options: ["> 10 vuotta", "5–10 vuotta", "2–5 vuotta", "< 2 vuotta", "saneerattava", "saneerattava välittömästi"] },
+    { field: "kokonaiskunto", label: "Märkätilan kokonaiskuntoluokka", options: ["4", "3", "2", "1"], kl: true }
+];
 
-    await loadLauseet();   // ⭐ ODOTETAAN
-    console.log("✅ lauseet ladattu");
+const KL_SELITYS = {
+    "4": "Hyvä kunto – ei merkittäviä puutteita.",
+    "3": "Vähäisiä puutteita tai kulumaa – ei välitöntä korjaustarvetta.",
+    "2": "Selkeitä puutteita – korjaus lähivuosina.",
+    "1": "Merkittäviä vaurioita tai kosteusriski – kiireellinen."
+};
 
-    buildApartmentForm();  // ⭐ nyt data on olemassa
-    console.log("✅ formi rakennettu");
+const EI_TARKASTETTU_SYYT = [
+    "Huoneistoon ei päästy.",
+    "Asukas ei ollut paikalla.",
+    "Huoneistossa on käynnissä remontti.",
+    "Asukas kielsi tarkastuksen."
+];
 
-    bindMaterialAutosave();
-    bindMetadataAutosave();
-    haeKohteet();
-    
-    document.getElementById("btnCreatePdf").addEventListener("click", () => {
-    console.log("📄 PDF nappia painettu");
+/* ----------------------------------------------------------
+   TILA
+---------------------------------------------------------- */
 
-    if (!kohdeId) {
-        alert("Täytä ensin kohteen tiedot.");
-        return;
-    }
-    const checkbox = document.getElementById("ei_tarkastettu");
+const state = {
+    kohdeId: null,
+    raput: [],               // [{rappu, alku, loppu}]
+    extraBathrooms: [],      // ["A1-2"] (vanhat kohteet: ["A1-1","A1-2"])
+    bathroomCounts: {},      // {"A1": 2}
+    huoneistot: [],          // lopullinen lista raportin järjestyksessä
+    current: 0,
+    kaikkiKohteet: [],
+    loading: false,
+    statusCache: {},
+    cur: {},                 // nykyisen huoneiston data (kaikki avaimet säilyvät)
+    lauseet: {}
+};
 
-    if (checkbox) {
-        console.log("✅ checkbox löytyi loadissa");
-    
-        checkbox.addEventListener("change", function () {
-            console.log("🔥 CHANGE toimii:", this.checked);
-            toggleEiTarkastettu(this.checked);
-            autosave();
-        });
-    }
-    bindMetadataAutosave();
-    generatePDF(kohdeId);
-    });    
-});
+/* ----------------------------------------------------------
+   APURIT
+---------------------------------------------------------- */
 
-/* ==========================================================
-    APUFUNKTIOT
-========================================================== */
-
-function bindMetadataAutosave() {
-    const fields = document.querySelectorAll(
-        "#perustiedotTab input, #perustiedotTab textarea"
-    );
-
-    console.log("🔵 löytyi kenttiä:", fields.length); // 🔥
-
-    fields.forEach(el => {
-        el.addEventListener("input", () => {
-            console.log("🟢 autosave trigger:", el.id);
-            saveMetadata();
-        });
-    });
-}
-
-function getBaseName(apt) {
-    return apt.replace(/-\d+$/, "");
-}
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
 function slugify(text) {
-    return text
+    return String(text)
         .toLowerCase()
-        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .normalize("NFD").replace(/[̀-ͯ]/g, "")
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
 }
 
-function showStatus(msg, id = "status") {
-    const el = document.getElementById(id);
-    if (!el) return;
+function debounce(fn, ms) {
+    let t;
+    const wrapped = (...args) => {
+        clearTimeout(t);
+        t = setTimeout(() => fn(...args), ms);
+    };
+    wrapped.flush = (...args) => { clearTimeout(t); return fn(...args); };
+    return wrapped;
+}
+
+function setSaveStatus(stateName, text) {
+    const el = $("#saveStatus");
+    el.dataset.state = stateName;
+    el.textContent = text;
+}
+
+let toastTimer;
+function toast(msg, isError = false) {
+    const el = $("#toast");
     el.textContent = msg;
-    setTimeout(() => el.textContent = "", 2500);
+    el.classList.toggle("error", isError);
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => (el.hidden = true), 2800);
 }
 
-function toggleEiTarkastettu(checked) {
-    console.log("🔥 toggleEiTarkastettu:", checked);
-    console.log("🔥 toggle:", checked);
-    const form = document.querySelector(".form-wrapper");
-    const textarea = document.getElementById("ei_tarkastettu_syy");
-
-    if (!form) return;
-
-    if (checked) {
-        form.classList.add("form-disabled");
-        if (textarea) textarea.style.display = "block";  // ✅ näytä
-    } else {
-        form.classList.remove("form-disabled");
-        if (textarea) {
-            textarea.style.display = "none";
-            textarea.value = ""; // ✅ tyhjennä
-        }
-    }
+async function api(path, options = {}) {
+    const res = await fetch(`${API_URL}${path}`, options);
+    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    return res.json();
 }
 
-function bindEiTarkastettu() {
-    const checkbox = document.getElementById("ei_tarkastettu");
-
-    if (!checkbox) {
-        console.log("❌ checkboxia ei vielä DOMissa");
-        return;
-    }
-
-    console.log("✅ checkbox bindattu");
-
-    checkbox.addEventListener("change", function () {
-        console.log("🔥 toimii nyt:", this.checked);
-        toggleEiTarkastettu(this.checked);
-        autosave();
+function postJSON(path, body) {
+    return api(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
     });
 }
 
-function toggleMuu(prefix) {
-    const muuField = document.getElementById(prefix + "_muu");
-    const radios = document.querySelectorAll(`#${prefix} input[type="radio"]`);
-
-    let show = false;
-
-    radios.forEach(r => {
-        if (r.checked && r.value === "Muu") {
-            show = true;
-        }
-    });
-
-    if (muuField) {
-        muuField.style.display = show ? "block" : "none";
-        if (!show) muuField.value = "";
-    }
-}
-
-async function generatePDF(kohdeId) {
-    const overlay = document.getElementById("pdfOverlay");
-    if (!overlay) return;
-
-    overlay.style.display = "flex";
-
-    await new Promise(requestAnimationFrame);
-
-    try {
-        const res = await fetch(
-            `${API_URL}/generate-report/${kohdeId}`,
-            { method: "POST" }
-        );
-
-        const data = await res.json();
-
-        if (!data.url) return;
-
-        // ✅ TARKISTETAAN ONKO MOBIILI
-        const isMobile = window.innerWidth < 768;
-
-        if (isMobile) {
-            // 📱 mobiili → sama välilehti
-            window.location.href = data.url;
-        } else {
-            // 💻 desktop → uusi välilehti
-            window.open(data.url, "_blank");
-        }
-
-    } catch (err) {
-        console.error(err);
-    } finally {
-        overlay.style.display = "none";
-    }
-}
-
-function compressImage(file, maxWidth = 1600, quality = 0.7) {
-    return new Promise((resolve) => {
+function compressImage(file, maxWidth = 1600, quality = 0.75) {
+    return new Promise((resolve, reject) => {
         const img = new Image();
         const reader = new FileReader();
-
-        reader.onload = e => img.src = e.target.result;
+        reader.onload = e => (img.src = e.target.result);
+        reader.onerror = reject;
         reader.readAsDataURL(file);
-
         img.onload = () => {
+            let { width, height } = img;
+            const scale = Math.min(1, maxWidth / width);
+            width = Math.round(width * scale);
+            height = Math.round(height * scale);
             const canvas = document.createElement("canvas");
-
-            let width = img.width;
-            let height = img.height;
-
-            if (width > maxWidth) {
-                height = height * (maxWidth / width);
-                width = maxWidth;
-            }
-
             canvas.width = width;
             canvas.height = height;
-
-            const ctx = canvas.getContext("2d");
-            ctx.drawImage(img, 0, 0, width, height);
-
+            canvas.getContext("2d").drawImage(img, 0, 0, width, height);
             canvas.toBlob(blob => resolve(blob), "image/jpeg", quality);
         };
+        img.onerror = reject;
     });
 }
 
-function bindMaterialAutosave() {
-    console.log("🔗 bindMaterialAutosave() kutsuttu");
-    const eiTarkastettu = document.getElementById("ei_tarkastettu");
+const imageUrl = path => `${PUBLIC_URL}/${path}?t=${Date.now()}`;
 
-    if (eiTarkastettu) {
-        eiTarkastettu.addEventListener("change", () => {
-            console.log("✅ Ei tarkastettu toggle");
-            
-            toggleEiTarkastettu(eiTarkastettu.checked);
-            autosave();
-        });
-    }
-    const syy = document.getElementById("ei_tarkastettu_syy");
-
-    if (syy) {
-        syy.addEventListener("input", () => {
-            console.log("✅ Ei tarkastettu syy tallennettu");
-            autosave();
-        });
-    }
-    // Vesiputket
-    document.querySelectorAll('input[name="materiaalit_vesiputket"]').forEach(cb => {
-        cb.addEventListener("change", () => {
-            console.log("✅ Vesiputki muuttui");
-            autosave();
-        });
-    });
-
-    // Lämpöputket
-    document.querySelectorAll('input[name="materiaalit_lampoputket"]').forEach(cb => {
-        cb.addEventListener("change", () => {
-            console.log("✅ Lämpöputki muuttui");
-            autosave();
-        });
-    });
-
-    // Lattia
-    document.querySelectorAll('input[name="materiaalit_lattia_valinta"]').forEach(rb => {
-        rb.addEventListener("change", () => {
-            console.log("✅ Lattia muuttui");
-            autosave();
-        });
-    });
-
-    // Seinät
-    document.querySelectorAll('input[name="materiaalit_seinat_valinta"]').forEach(rb => {
-        rb.addEventListener("change", () => {
-            console.log("✅ Seinät muuttuivat");
-            autosave();
-        });
-    });
-
-    // Katto
-    document.querySelectorAll('input[name="materiaalit_katto_valinta"]').forEach(rb => {
-        rb.addEventListener("change", () => {
-            console.log("✅ Katto muuttui");
-            autosave();
-        });
-    });
-    
-    // Pintarakenteiden ikä
-    document.querySelectorAll('input[name="pintarakenteiden_ika"]').forEach(rb => {
-        rb.addEventListener("change", () => {
-            console.log("✅ Pintarakenteiden ikä muuttui");
-            autosave();
-        });
-    });
-
-    // Märkätilan käyttöikä autosave
-    document.querySelectorAll('input[name="kayttoika_jaljella"]').forEach(rb => {
-        rb.addEventListener("change", () => {
-            console.log("✅ Käyttöikä muuttui");
-            autosave();
-        });
-    });
-
-    // Muu-kentät
-    document.querySelectorAll('input[id*="_muu"]').forEach(field => {
-        field.addEventListener("change", () => {
-            console.log("✅ Muu-kenttä muuttui");
-            autosave();
-        });
-    });
-
-        // Muut havainnot-kenttä
-    document.querySelectorAll('input[id*="_muukommentti"]').forEach(field => {
-        field.addEventListener("change", () => {
-            console.log("✅ Muut havainnot -kenttä muuttui");
-            autosave();
-        });
-    });
-    
-    document.querySelectorAll('input[name="kokonaiskunto"]').forEach(rb => {
-    rb.addEventListener("change", () => {
-        console.log("✅ kokonaiskunto muuttui");
-        autosave();
-    });
-});
-``
+function showImageIfExists(imgEl, url, onShown, onMissing) {
+    const probe = new Image();
+    probe.onload = () => { imgEl.src = url; imgEl.hidden = false; onShown && onShown(); };
+    probe.onerror = () => { imgEl.hidden = true; imgEl.removeAttribute("src"); onMissing && onMissing(); };
+    probe.src = url;
 }
+
+const isTrue = v => v === true || v === "true";
+const baseName = apt => apt.replace(/-\d+$/, "");
+const tilaNro = apt => (/-(\d+)$/.exec(apt) || [])[1];
+const aptOtsikko = apt => tilaNro(apt) ? `${baseName(apt)} · kylpyhuone ${tilaNro(apt)}` : apt;
+const lyhenna = (t, n = 95) => t.length > n ? t.slice(0, n - 1) + "…" : t;
+
 /* ==========================================================
-    TABIT
+   KÄYNNISTYS
 ========================================================== */
 
-document.getElementById("tabPerustiedot").addEventListener("click", () => {
-    document.getElementById("perustiedotTab").style.display = "block";
-    document.getElementById("kartoitusTab").style.display = "none";
-    document.getElementById("tabPerustiedot").classList.add("active");
-    document.getElementById("tabKartoitus").classList.remove("active");
+window.addEventListener("load", async () => {
+    if (isDev) $("#envBadge").hidden = false;
+    try {
+        state.lauseet = await (await fetch("lauseet.json")).json();
+    } catch (e) {
+        console.error("Lauseiden lataus epäonnistui", e);
+    }
+    buildHuoneistoForm();
+    bindTabs();
+    bindPerustiedot();
+    bindHuoneisto();
+    bindRaportti();
+    updateKohdeIdInfo();
+    haeKohteet();
+
+    if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
 });
 
-document.getElementById("tabKartoitus").addEventListener("click", () => {
-    if (!kohdeId) {
-        alert("Täytä ensin perustiedot (kohteen nimi + päivämäärä).");
+/* ==========================================================
+   TABIT
+========================================================== */
+
+function bindTabs() {
+    $$(".tab").forEach(btn => btn.addEventListener("click", () => openTab(btn.dataset.tab)));
+}
+
+async function openTab(name) {
+    if (name !== "perustiedot" && !state.kohdeId) {
+        toast("Täytä ensin kohteen nimi ja tarkastuspäivä.", true);
+        return;
+    }
+    if (name !== "perustiedot" && !state.huoneistot.length) {
+        toast("Lisää ensin huoneistot Perustiedot-välilehdellä.", true);
         return;
     }
 
-    document.getElementById("perustiedotTab").style.display = "none";
-    document.getElementById("kartoitusTab").style.display = "block";
-    document.getElementById("tabPerustiedot").classList.remove("active");
-    document.getElementById("tabKartoitus").classList.add("active");
+    if (!$("#tab-huoneistot").hidden) await saveHuoneisto.flush();
 
-    buildApartmentForm();
-    bindMaterialAutosave();
-    bindEiTarkastettu();
-    loadApartment(currentApartmentIndex);
-});
+    $$(".tab").forEach(t => t.classList.toggle("active", t.dataset.tab === name));
+    $$(".tab-panel").forEach(p => (p.hidden = p.id !== `tab-${name}`));
+    window.scrollTo({ top: 0 });
+
+    if (name === "huoneistot") {
+        renderAptSelect();
+        loadHuoneisto(state.current);
+    }
+    if (name === "raportti") refreshTilanne();
+}
 
 /* ==========================================================
-    KOHTEIDEN HAKU + SUODATUS
+   01 PERUSTIEDOT
 ========================================================== */
+
+const META_FIELDS = {
+    tilaaja: {
+        etunimi: "tilaaja_etunimi",
+        sukunimi: "tilaaja_sukunimi",
+        yritys: "tilaaja_yritys",
+        sahkoposti: "tilaaja_email",
+        puhelin: "tilaaja_puhelin",
+        osoite: "tilaaja_osoite",
+        postinumero: "tilaaja_postinumero",
+        postitoimipaikka: "tilaaja_postitoimipaikka"
+    },
+    kohde: {
+        nimi: "kohde_nimi",
+        osoite: "kohde_osoite",
+        postinumero: "kohde_postinumero",
+        postitoimipaikka: "kohde_postitoimipaikka",
+        tarkastaja: "kohde_tarkastaja",
+        paiva: "kohde_paiva"
+    }
+};
+
+function bindPerustiedot() {
+    $$("#tab-perustiedot input[id^='tilaaja_'], #tab-perustiedot input[id^='kohde_']").forEach(el => {
+        if (el.id === "kohde_haku") return;
+        el.addEventListener("input", () => saveMetadata());
+    });
+    // Kohteen tunnus luodaan vasta, kun nimi-/päiväkenttä on täytetty loppuun
+    // (ei jokaisesta näppäilystä uutta kohdetta kuten v7:ssä).
+    ["kohde_nimi", "kohde_paiva"].forEach(id => $("#" + id).addEventListener("change", () => {
+        if (ensureKohdeId()) saveMetadata();
+    }));
+
+    $("#kohde_haku").addEventListener("input", e => {
+        const q = e.target.value.toLowerCase();
+        renderKohdeLista(state.kaikkiKohteet.filter(k => k.toLowerCase().includes(q)));
+    });
+
+    $("#btnUusiKohde").addEventListener("click", resetKohde);
+    $("#kansikuva").addEventListener("change", uploadKansikuva);
+
+    $("#btnLisaRappu").addEventListener("click", lisaaRappu);
+    ["rappu_nimi", "rappu_alku", "rappu_loppu"].forEach(id =>
+        $("#" + id).addEventListener("keydown", e => { if (e.key === "Enter") lisaaRappu(); })
+    );
+}
+
+/* Kohteen tunnus muodostetaan kerran (nimi + päivä) eikä se muutu myöhemmin. */
+function ensureKohdeId() {
+    if (state.kohdeId) return state.kohdeId;
+    const nimi = $("#kohde_nimi").value.trim();
+    const paiva = $("#kohde_paiva").value.trim();
+    if (!nimi || !paiva) return null;
+    state.kohdeId = `${slugify(nimi)}-${paiva}`;
+    updateKohdeIdInfo();
+    return state.kohdeId;
+}
+
+function updateKohdeIdInfo() {
+    $("#kohdeIdInfo").textContent = state.kohdeId
+        ? `Kohteen tunnus: ${state.kohdeId}`
+        : "Uusi kohde tallentuu, kun nimi ja tarkastuspäivä on täytetty.";
+}
+
+function collectMetadata() {
+    const read = map => Object.fromEntries(
+        Object.entries(map).map(([k, id]) => [k, $("#" + id).value])
+    );
+    return {
+        tilaaja: read(META_FIELDS.tilaaja),
+        kohde: read(META_FIELDS.kohde),
+        raput: state.raput,
+        huoneistot: state.huoneistot,
+        extraBathrooms: state.extraBathrooms,
+        bathroomCounts: state.bathroomCounts
+    };
+}
+
+const saveMetadata = debounce(async () => {
+    if (!state.kohdeId) return;
+    setSaveStatus("saving", "Tallennetaan…");
+    try {
+        await postJSON("/save-metadata", { kohde_id: state.kohdeId, metadata: collectMetadata() });
+        setSaveStatus("saved", "Tallennettu");
+        if (!state.kaikkiKohteet.includes(state.kohdeId)) {
+            state.kaikkiKohteet.push(state.kohdeId);
+            state.kaikkiKohteet.sort();
+        }
+    } catch (e) {
+        console.error(e);
+        setSaveStatus("error", "Tallennus epäonnistui");
+    }
+}, 600);
+
+function resetKohde() {
+    if (state.kohdeId && !confirm("Aloitetaanko uusi kohde? Nykyinen kohde on tallessa ja löytyy haulla.")) return;
+    Object.assign(state, {
+        kohdeId: null, raput: [], extraBathrooms: [], bathroomCounts: {},
+        huoneistot: [], current: 0, statusCache: {}
+    });
+    $$("#tab-perustiedot input").forEach(el => { if (el.type !== "file") el.value = ""; });
+    $("#kansiPreview").hidden = true;
+    $("#kansiText").hidden = false;
+    renderRaput();
+    regenerateHuoneistot(false);
+    updateKohdeIdInfo();
+    renderKohdeLista(state.kaikkiKohteet);
+    setSaveStatus("idle", "Ei muutoksia");
+}
+
+/* ---------- Kohdehaku ---------- */
 
 async function haeKohteet() {
     try {
-        const res = await fetch(
-        `${API_URL}/list-kohteet`
-        );
-        const data = await res.json();
-        kaikkiKohteet = data.kohteet;
-        renderKohdeLista(kaikkiKohteet);
+        const data = await api("/list-kohteet");
+        state.kaikkiKohteet = data.kohteet || [];
+        renderKohdeLista(state.kaikkiKohteet);
     } catch (e) {
-        console.error("Virhe kohdehaussa:", e);
+        console.error("Kohdehaku epäonnistui", e);
+        $("#kohdeHakulista").innerHTML = '<span class="hint">Kohteiden haku epäonnistui (ei yhteyttä).</span>';
     }
 }
 
 function renderKohdeLista(lista) {
-    const div = document.getElementById("kohdeHakulista");
+    const div = $("#kohdeHakulista");
     div.innerHTML = "";
-
-    if (!lista || lista.length === 0) {
-        div.innerHTML = "<em>Ei kohteita.</em>";
+    if (!lista.length) {
+        div.innerHTML = '<span class="hint">Ei kohteita.</span>';
         return;
     }
-
-    lista.forEach(id => {
+    // uusimmat (päivämäärän mukaan) ensin
+    const pvm = id => (/(\d{4}-\d{2}-\d{2})$/.exec(id) || [, ""])[1];
+    lista.slice().sort((a, b) => pvm(b).localeCompare(pvm(a)) || a.localeCompare(b)).forEach(id => {
         const b = document.createElement("button");
-        b.className = "btn";
+        b.className = "chip" + (id === state.kohdeId ? " on" : "");
         b.textContent = id;
-        b.style.width = "100%";
-        b.style.marginBottom = "5px";
-        b.onclick = () => lataaKohde(id);
+        b.addEventListener("click", () => lataaKohde(id));
         div.appendChild(b);
     });
 }
 
-document.getElementById("kohde_haku").addEventListener("input", () => {
-    const q = document.getElementById("kohde_haku").value.toLowerCase();
-    const filt = kaikkiKohteet.filter(k => k.toLowerCase().includes(q));
-    renderKohdeLista(filt);
-});
-
-/* ==========================================================
-    KOHDE-ID
-========================================================== */
-
-function updateKohdeId() {
-    const nimi = document.getElementById("kohde_nimi").value.trim();
-    const paiva = document.getElementById("kohde_paiva").value.trim();
-    if (!nimi || !paiva) return null;
-    kohdeId = `${slugify(nimi)}-${paiva}`;
-    return kohdeId;
-}
-
-/* ==========================================================
-    LATAA KOKO KOHDE (metadata + rappu + huoneistot + kansikuva)
-========================================================== */
-
 async function lataaKohde(id) {
-    kohdeId = id;
+    try {
+        const meta = await api(`/get-metadata/${encodeURIComponent(id)}`);
+        if (meta.error) throw new Error(meta.error);
 
-    const res = await fetch(
-        `${API_URL}/get-metadata/${id}`
-    );
-    const meta = await res.json();
+        state.kohdeId = id;
+        Object.entries(META_FIELDS.tilaaja).forEach(([k, elId]) => ($("#" + elId).value = meta.tilaaja?.[k] || ""));
+        Object.entries(META_FIELDS.kohde).forEach(([k, elId]) => ($("#" + elId).value = meta.kohde?.[k] || ""));
 
-    document.getElementById("kohde_nimi").value = meta.kohde.nimi;
-    document.getElementById("kohde_osoite").value = meta.kohde.osoite;
-    document.getElementById("kohde_postinumero").value = meta.kohde.postinumero;
-    document.getElementById("kohde_postitoimipaikka").value = meta.kohde.postitoimipaikka;
-    document.getElementById("kohde_paiva").value = meta.kohde.paiva;
-    document.getElementById("kohde_tarkastaja").value = meta.kohde.tarkastaja;
+        state.raput = meta.raput || [];
+        state.extraBathrooms = meta.extraBathrooms || [];
+        state.bathroomCounts = meta.bathroomCounts || {};
+        state.current = 0;
+        state.statusCache = {};
 
-    Object.entries(meta.tilaaja).forEach(([k, v]) => {
-        const f = document.getElementById("tilaaja_" + k);
-        if (f) f.value = v;
-    });
+        renderRaput();
+        regenerateHuoneistot(false);
+        updateKohdeIdInfo();
+        renderKohdeLista(state.kaikkiKohteet);
 
-    rappuLista = meta.raput;
-    extraBathrooms = meta.extraBathrooms || [];
-    bathroomCounts = meta.bathroomCounts || {};
+        showImageIfExists($("#kansiPreview"), imageUrl(`kohteet/${id}/kansikuva.jpg`),
+            () => ($("#kansiText").hidden = true),
+            () => ($("#kansiText").hidden = false));
 
-    renderRappuLista();
-    regenerateApartments();
-
-    // ✅ Näytä kansikuva
-    const kp = document.getElementById("kansiPreview");
-    kp.src = `${PUBLIC_URL}/kohteet/${id}/kansikuva.jpg`;
-    kp.style.display = "block";
-
-    alert("Kohde ladattu!");
+        setSaveStatus("saved", "Kohde ladattu");
+        toast(`Kohde ladattu: ${meta.kohde?.nimi || id}`);
+    } catch (e) {
+        console.error(e);
+        toast("Kohteen lataus epäonnistui", true);
+    }
 }
 
-/* ==========================================================
-    PERUSTIETOJEN TALLENNUS
-========================================================== */
+/* ---------- Kansikuva ---------- */
 
-async function saveMetadata() {
-    const id = updateKohdeId();
-    if (!id) return;
-
-    const metadata = {
-        tilaaja: {
-            etunimi: document.getElementById("tilaaja_etunimi").value,
-            sukunimi: document.getElementById("tilaaja_sukunimi").value,
-            yritys: document.getElementById("tilaaja_yritys").value,
-            sahkoposti: document.getElementById("tilaaja_email").value,
-            puhelin: document.getElementById("tilaaja_puhelin").value,
-            osoite: document.getElementById("tilaaja_osoite").value,
-            postinumero: document.getElementById("tilaaja_postinumero").value,
-            postitoimipaikka: document.getElementById("tilaaja_postitoimipaikka").value
-        },
-        kohde: {
-            nimi: document.getElementById("kohde_nimi").value,
-            osoite: document.getElementById("kohde_osoite").value,
-            postinumero: document.getElementById("kohde_postinumero").value,
-            postitoimipaikka: document.getElementById("kohde_postitoimipaikka").value,
-            tarkastaja: document.getElementById("kohde_tarkastaja").value,
-            paiva: document.getElementById("kohde_paiva").value
-        },
-        raput: rappuLista,
-        huoneistot: huoneistoLista,
-        extraBathrooms: extraBathrooms,
-        bathroomCounts: bathroomCounts
-
-    };
+async function uploadKansikuva(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!ensureKohdeId()) {
+        toast("Täytä ensin kohteen nimi ja tarkastuspäivä.", true);
+        e.target.value = "";
+        return;
+    }
+    const img = $("#kansiPreview");
+    img.src = URL.createObjectURL(file);
+    img.hidden = false;
+    $("#kansiText").hidden = true;
 
     try {
-        await fetch(
-            `${API_URL}/save-metadata`,
-            {
-                method: "POST",
-                headers: {"Content-Type":"application/json"},
-                body: JSON.stringify({ kohde_id: kohdeId, metadata })
-            }
-        );
-
-        showStatus("Tallennettu ✅");
-    } catch {
-        showStatus("Ei yhteyttä – tallennetaan myöhemmin");
+        setSaveStatus("saving", "Tallennetaan kuvaa…");
+        const form = new FormData();
+        form.append("kohde_id", state.kohdeId);
+        form.append("file", await compressImage(file), "image.jpg");
+        await api("/upload-kansikuva", { method: "POST", body: form });
+        setSaveStatus("saved", "Kansikuva tallennettu");
+        saveMetadata();
+    } catch (err) {
+        console.error(err);
+        setSaveStatus("error", "Kuvan tallennus epäonnistui");
+        toast("Kansikuvan tallennus epäonnistui", true);
     }
+    e.target.value = "";
 }
 
-/* ==========================================================
-    KANSIKUVA ESIKATSELU + TALLENNUS
-========================================================== */
+/* ---------- Raput ja huoneistolista ---------- */
 
-async function previewKansikuva() {
-    const input = document.getElementById("kansikuva");
-    const prev = document.getElementById("kansiPreview");
+function lisaaRappu() {
+    const rappu = $("#rappu_nimi").value.trim();
+    const alku = parseInt($("#rappu_alku").value, 10);
+    const loppu = parseInt($("#rappu_loppu").value, 10);
 
-    const file = input.files[0];
-
-    if (!file) {
-        prev.style.display = "none";
-        prev.src = "";
+    if (!rappu || isNaN(alku) || isNaN(loppu) || alku > loppu) {
+        toast("Tarkista porras ja numerot.", true);
         return;
     }
-
-    // 🔴 tämä siirrettiin tänne
-    const compressed = await compressImage(file);
-
-    prev.src = URL.createObjectURL(file);
-    prev.style.display = "block";
-}
-
-async function uploadKansikuva() {
-    if (!kohdeId) {
-        alert("Täytä ensin kohteen nimi ja tarkastuspäivä.");
+    if (!ensureKohdeId()) {
+        toast("Täytä ensin kohteen nimi ja tarkastuspäivä.", true);
         return;
     }
-
-    const input = document.getElementById("kansikuva");
-    const file = input.files[0];
-    if (!file) return;
-    
-    const compressed = await compressImage(file);
-    
-    console.log("Original size:", file.size);
-    console.log("Compressed size:", compressed.size);
-
-    const form = new FormData();
-    form.append("kohde_id", kohdeId);
-    form.append("file", compressed, "image.jpg");
-
-    await fetch(
-        `${API_URL}/upload-kansikuva`,
-        { method: "POST", body: form }
-    );
-
-    showStatus("Kansikuva tallennettu ✅");
+    state.raput.push({ rappu, alku, loppu });
+    ["rappu_nimi", "rappu_alku", "rappu_loppu"].forEach(id => ($("#" + id).value = ""));
+    $("#rappu_nimi").focus();
+    renderRaput();
+    regenerateHuoneistot();
 }
 
-document.getElementById("kansikuva").addEventListener("change", () => {
-    if (!kohdeId) updateKohdeId();
-    previewKansikuva();
-    uploadKansikuva();
-});
-
-/* ==========================================================
-    RAPPUTOIMINNOT + HUONEISTOT
-========================================================== */
-
-function regenerateApartments() {
-
-    let baseList = [];
-
-    // ✅ 1. peruslista
-    rappuLista.forEach(r => {
-        for (let i = r.alku; i <= r.loppu; i++) {
-            baseList.push(`${r.rappu}${i}`);
-        }
-    });
-
-    // ✅ 2. rakentaa lopullinen lista oikein järjestyksessä
-    let finalList = [];
-
-    baseList.forEach(base => {
-
-        // etsi kaikki tähän baseen kuuluvat kylppärit
-        const extras = extraBathrooms
-            .filter(e => getBaseName(e) === base)
-            .sort((a, b) => {
-                const aNum = parseInt(a.split("-")[1]);
-                const bNum = parseInt(b.split("-")[1]);
-                return aNum - bNum;
-            });
-
-        if (extras.length > 0) {
-            // ✅ korvaa A1 → A1-1, A1-2...
-            finalList.push(...extras);
-        } else {
-            finalList.push(base);
-        }
-    });
-
-    huoneistoLista = finalList;
-
-    console.log("✅ FINAL LIST:", huoneistoLista);
-
-    document.getElementById("huoneistoLista").textContent =
-        huoneistoLista.join(", ");
-
-}
-
-function päivitaRappuJarjestys() {
-    const rows = document.querySelectorAll("#rappuListaContainer .rappu-row");
-
-    const uusiLista = [];
-
-    rows.forEach(row => {
-
-        const id = row.dataset.id;
-
-        const found = rappuLista.find(r => 
-            `${r.rappu}_${r.alku}_${r.loppu}` === id
-        );
-
-        if (found) {
-            uusiLista.push(found);
-        }
-    });
-
-    rappuLista = uusiLista;
-
-    console.log("✅ uusi rappuLista:", rappuLista);
-
-    regenerateApartments();
-    saveMetadata();
-}
-
-
-function renderRappuLista() {
-    const c = document.getElementById("rappuListaContainer");
+let rappuSortable = null;
+function renderRaput() {
+    const c = $("#rappuListaContainer");
     c.innerHTML = "";
-
-    rappuLista.forEach((r, idx) => {
-        const div = document.createElement("div");
-        div.className = "rappu-row";
-        div.dataset.index = idx;
-        div.dataset.id = `${r.rappu}_${r.alku}_${r.loppu}`;
-
-        div.innerHTML = `
-            <span class="drag-handle">☰</span>
-            <div style="flex:1;"><strong>${r.rappu}</strong> (${r.alku}–${r.loppu})</div>
-            <button class="btn" style="background:#8e44ad" onclick="editRappu(${idx})">Muokkaa</button>
-            <button class="btn" style="background:#c0392b" onclick="deleteRappu(${idx})">Poista</button>
-        `;
-
-        c.appendChild(div);
+    state.raput.forEach((r, idx) => {
+        const row = document.createElement("div");
+        row.className = "rappu-row";
+        row.dataset.index = idx;
+        row.innerHTML = `
+            <span class="drag-handle" title="Vedä järjestääksesi">&#9776;</span>
+            <span class="rappu-name"><b></b><small></small></span>
+            <button class="btn btn-outline btn-sm" data-act="edit">Muokkaa</button>
+            <button class="btn btn-danger btn-sm" data-act="del">Poista</button>`;
+        $(".rappu-name b", row).textContent = `Porras ${r.rappu}`;
+        $(".rappu-name small", row).textContent = `${r.rappu}${r.alku}–${r.rappu}${r.loppu}`;
+        $("[data-act=edit]", row).addEventListener("click", () => editRappu(idx));
+        $("[data-act=del]", row).addEventListener("click", () => deleteRappu(idx));
+        c.appendChild(row);
     });
-   
-    new Sortable(c, {
-        handle: ".drag-handle",   // 👈 kahva
-        animation: 150,
-        fallbackOnBody: true,     // 👈 mobiilivarmempi
-        delay: 100,               // 👈 estää väärät dragit mobiilissa
-        onEnd: päivitaRappuJarjestys
-    });
-}
 
-document.getElementById("btnLisaRappu").addEventListener("click", () => {
-    const nimi = document.getElementById("rappu_nimi").value.trim();
-    const alku = parseInt(document.getElementById("rappu_alku").value);
-    const loppu = parseInt(document.getElementById("rappu_loppu").value);
-
-    if (!nimi || isNaN(alku) || isNaN(loppu) || alku > loppu) {
-        alert("Tarkista rappu ja numerot.");
-        return;
+    if (window.Sortable && !rappuSortable) {
+        rappuSortable = new Sortable(c, {
+            handle: ".drag-handle", animation: 150, delay: 100, delayOnTouchOnly: true,
+            onEnd: () => {
+                state.raput = $$(".rappu-row", c).map(r => state.raput[+r.dataset.index]);
+                renderRaput();
+                regenerateHuoneistot();
+            }
+        });
     }
-
-    rappuLista.push({ rappu:nimi, alku, loppu });
-    regenerateApartments();
-    renderRappuLista();
-    saveMetadata();
-});
+}
 
 function editRappu(i) {
-    const r = rappuLista[i];
-
-    const n = prompt("Rappu:", r.rappu);
+    const r = state.raput[i];
+    const n = prompt("Porras:", r.rappu);
     if (!n) return;
-
-    const a = parseInt(prompt("Alku:", r.alku));
-    const l = parseInt(prompt("Loppu:", r.loppu));
-
+    const a = parseInt(prompt("Alku:", r.alku), 10);
+    const l = parseInt(prompt("Loppu:", r.loppu), 10);
     if (isNaN(a) || isNaN(l) || a > l) {
-        alert("Virhe alku/loppu.");
+        toast("Virheellinen alku tai loppu.", true);
         return;
     }
-
-    rappuLista[i] = { rappu:n.trim(), alku:a, loppu:l };
-    regenerateApartments();
-    renderRappuLista();
-    saveMetadata();
+    state.raput[i] = { rappu: n.trim(), alku: a, loppu: l };
+    renderRaput();
+    regenerateHuoneistot();
 }
 
 function deleteRappu(i) {
-    if (!confirm("Poistetaanko rappu?")) return;
-    rappuLista.splice(i, 1);
-    regenerateApartments();
-    renderRappuLista();
-    saveMetadata();
+    if (!confirm("Poistetaanko porras? Jo tallennetut huoneistotiedot säilyvät tallessa.")) return;
+    state.raput.splice(i, 1);
+    renderRaput();
+    regenerateHuoneistot();
+}
+
+/* Lisäkylpyhuoneet:
+   - uusi tapa: A1, A1-2, A1-3 (A1:n tiedot säilyvät)
+   - vanhat kohteet (v7): A1 korvautui A1-1, A1-2 → näytetään kuten ennenkin */
+function regenerateHuoneistot(save = true) {
+    const final = [];
+    state.raput.forEach(r => {
+        for (let i = r.alku; i <= r.loppu; i++) {
+            const b = `${r.rappu}${i}`;
+            const extras = state.extraBathrooms
+                .filter(e => baseName(e) === b && e !== b)
+                .sort((x, y) => parseInt(x.split("-").pop()) - parseInt(y.split("-").pop()));
+            const vanhaTapa = extras.includes(`${b}-1`);
+            if (vanhaTapa) final.push(...extras);
+            else final.push(b, ...extras);
+        }
+    });
+
+    state.huoneistot = [...new Set(final)];
+    if (state.current >= state.huoneistot.length) state.current = 0;
+
+    const list = $("#huoneistoLista");
+    list.innerHTML = "";
+    if (!state.huoneistot.length) {
+        list.innerHTML = '<span class="hint">Ei vielä huoneistoja.</span>';
+    } else {
+        state.huoneistot.forEach(p => {
+            const s = document.createElement("span");
+            s.className = "chip";
+            s.textContent = p;
+            list.appendChild(s);
+        });
+    }
+    if (save) saveMetadata();
 }
 
 /* ==========================================================
-    DYNAAMINEN KARTOITUSLOMAKE
+   02 HUONEISTOT – LOMAKKEEN RAKENNUS
 ========================================================== */
 
-function createDropdown(osio, tyyppi) {
-    const w = document.createElement("div");
-    w.style.marginBottom = "20px";
-
-    w.innerHTML = `<label>${tyyppi === "havainnot" ? "Havainnot" : "Toimenpiteet"}</label>`;
-
-    const sel = document.createElement("select");
-    sel.id = `${osio}_${tyyppi}_select`;
-    w.appendChild(sel);
-
-    const opt0 = document.createElement("option");
-    opt0.value = "";
-    opt0.textContent = "– valitse –";
-    sel.appendChild(opt0);
-
-    LAUSELISTA[`${osio}_${tyyppi}`].forEach(l => {
-        const o = document.createElement("option");
-        o.value = l;
-        o.textContent = l;
-        sel.appendChild(o);
+function buildOptGroup(cfg) {
+    const g = document.createElement("div");
+    g.className = "opt-group";
+    g.dataset.field = cfg.field;
+    g.innerHTML = `<span class="label"></span><div class="opts"></div>`;
+    $(".label", g).textContent = cfg.label + (cfg.multi ? " (voit valita useita)" : "");
+    const opts = $(".opts", g);
+    cfg.options.forEach(o => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "opt" + (cfg.kl ? ` opt-kl kl-${o}` : "");
+        b.dataset.value = o;
+        b.textContent = o;
+        b.addEventListener("click", () => {
+            if (cfg.multi) {
+                const arr = Array.isArray(state.cur[cfg.field]) ? [...state.cur[cfg.field]] : [];
+                const i = arr.indexOf(o);
+                if (i >= 0) arr.splice(i, 1); else arr.push(o);
+                // tallennetaan valinnat aina samassa järjestyksessä
+                state.cur[cfg.field] = cfg.options.filter(x => arr.includes(x));
+            } else {
+                state.cur[cfg.field] = state.cur[cfg.field] === o ? "" : o;
+            }
+            applyOptGroup(g, cfg);
+            onChange();
+        });
+        opts.appendChild(b);
     });
-
-    const muu = document.createElement("input");
-    muu.type = "text";
-    muu.placeholder = "Muu...";
-    muu.style.display = "none";
-    w.appendChild(muu);
-
-    const ta = document.createElement("textarea");
-    ta.id = `${osio}_${tyyppi}_textarea`;
-    ta.style.width = "100%";
-    ta.style.height = "80px";
-    w.appendChild(ta);
-
-    sel.addEventListener("change", () => {
-        if (sel.value === "Muu") {
-            muu.style.display = "block";
-            return;
-        }
-        if (sel.value) {
-            ta.value += (ta.value ? "\n" : "") + sel.value;
-            autosave();
-        }
-        sel.value = "";
-        muu.style.display = "none";
-    });
-
-    muu.addEventListener("keydown", e => {
-        if (e.key === "Enter") {
-            ta.value += (ta.value ? "\n" : "") + muu.value;
-            muu.value = "";
-            muu.style.display = "none";
-            autosave();
-            e.preventDefault();
-        }
-    });
-
-    ta.addEventListener("input", autosave);
-
-    return w;
+    if (cfg.muu) {
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "opt-muu";
+        inp.placeholder = "Mikä muu? (tulostuu raporttiin)";
+        inp.hidden = true;
+        inp.addEventListener("input", () => { state.cur[cfg.muu] = inp.value; onChange(); });
+        g.appendChild(inp);
+    }
+    if (cfg.kl) g.appendChild(Object.assign(document.createElement("p"), { className: "hint kl-hint" }));
+    g._cfg = cfg;
+    return g;
 }
 
-function buildApartmentForm() {
-    console.log("🔥 buildApartmentForm() käynnistyi");
-    console.log("BUILD START:", huoneistoLista);
-    const root = document.getElementById("dynaamiset_osiot");
-    
-    if (!root) {
-        console.log("❌ dynaamiset_osiot EI löydy");
-        return;
+function applyOptGroup(g, cfg = g._cfg) {
+    const v = state.cur[cfg.field];
+    const sel = cfg.multi ? (Array.isArray(v) ? v : (v ? String(v).split(",").map(s => s.trim()) : [])) : [v];
+    $$(".opt", g).forEach(b => b.classList.toggle("on", sel.includes(b.dataset.value)));
+    if (cfg.muu) {
+        const inp = $(".opt-muu", g);
+        inp.hidden = v !== "Muu";
+        inp.value = state.cur[cfg.muu] || "";
     }
+    if (cfg.kl) $(".kl-hint", g).textContent = KL_SELITYS[v] || "";
+}
 
-    root.innerHTML = "";
+function buildHuoneistoForm() {
+    MATERIAALIT.forEach(cfg => $("#materiaalit").appendChild(buildOptGroup(cfg)));
+    KOKONAISARVIO.forEach(cfg => $("#kokonaisarvio").appendChild(buildOptGroup(cfg)));
 
-    const osiot = Object.keys(LAUSELISTA)
-        .map(k=>k.replace("_havainnot","").replace("_toimenpiteet",""))
-        .filter((v,i,a)=>a.indexOf(v)===i);
+    const acc = $("#osiot");
+    OSIOT.forEach((o, i) => {
+        const item = document.createElement("div");
+        item.className = "acc-item";
+        item.dataset.osio = o.key;
+        item.innerHTML = `
+            <button type="button" class="acc-head">
+                <span class="acc-num">${String(i + 1).padStart(2, "0")}</span>
+                <span class="acc-title"></span>
+                <span class="pill pill-huomio" hidden>Huomio</span>
+                <span class="pill pill-teksti" hidden>Havaintoja</span>
+                <span class="pill pill-kl">KL –</span>
+                <span class="acc-chevron"></span>
+            </button>
+            <div class="acc-body">
+                <div class="kl-row">
+                    <span class="label">Kuntoluokka</span>
+                    <div class="opts">${["4", "3", "2", "1"].map(k =>
+                        `<button type="button" class="opt opt-kl kl-${k}" data-kl="${k}">${k}</button>`).join("")}</div>
+                    <p class="hint kl-hint"></p>
+                </div>
+                <label class="check-field">
+                    <input type="checkbox" data-huomio>
+                    <span class="check-box"></span>
+                    <span>Välittömästi huomiota vaativa</span>
+                </label>
+                ${["havainnot", "toimenpiteet"].map(t => `
+                <div class="phrase-row">
+                    <span class="label">${t === "havainnot" ? "Havainnot" : "Toimenpiteet"}</span>
+                    <select data-lause="${t}"><option value="">+ Lisää valmis lause…</option></select>
+                    <textarea data-teksti="${t}" rows="3"></textarea>
+                </div>`).join("")}
+            </div>`;
+        $(".acc-title", item).textContent = o.nimi;
+        if (o.valinnainen) {
+            const b = document.createElement("span");
+            b.className = "badge";
+            b.textContent = "valinnainen";
+            $(".acc-title", item).appendChild(b);
+        }
 
-    osiot.forEach(osio => {
-        let sec = document.createElement("div");
-        
-        // ✅ Käytä appendChild kaikkiin
-        const title = document.createElement("h3");
-        title.textContent = osio.replace(/_/g," ").toUpperCase();
-        sec.appendChild(title);
+        $(".acc-head", item).addEventListener("click", () => item.classList.toggle("open"));
 
-        const label1 = document.createElement("label");
-        label1.textContent = "Kuntoluokka:";
-        sec.appendChild(label1);
+        $$("[data-kl]", item).forEach(b => b.addEventListener("click", () => {
+            const f = `kuntoluokka__${o.key}`;
+            state.cur[f] = state.cur[f] === b.dataset.kl ? "" : b.dataset.kl;
+            applyOsio(item);
+            onChange();
+        }));
 
-        const ks = document.createElement("select");
-        ks.id = `kuntoluokka__${osio}`;
-        
-        const empty = document.createElement("option");
-        empty.value = "";
-        empty.textContent = "– valitse –";
-        ks.appendChild(empty);
-        
-        ["1","2","3","4"].forEach(t => {
-            const o = document.createElement("option");
-            o.value = t;
-            o.textContent = t;
-            ks.appendChild(o);
+        $("[data-huomio]", item).addEventListener("change", e => {
+            state.cur[`${o.key}_huomio`] = e.target.checked ? "Kyllä" : "Ei";
+            applyOsio(item);
+            onChange();
         });
-        
-        ks.addEventListener("change", (e) => {
-            console.log("🔵 Select change -event:", ks.id, "uusi arvo:", ks.value);
-            autosave();
+
+        ["havainnot", "toimenpiteet"].forEach(t => {
+            const field = `${o.key}_${t}_textarea`;
+            const sel = $(`[data-lause=${t}]`, item);
+            const ta = $(`[data-teksti=${t}]`, item);
+            ta.placeholder = t === "havainnot" ? "Ei havaittu puutteita" : "Ei toimenpiteitä";
+            (state.lauseet[`${o.key}_${t}`] || []).filter(l => l !== "Muu").forEach(l => sel.add(new Option(lyhenna(l), l)));
+            sel.addEventListener("change", () => {
+                const v = sel.value;
+                sel.value = "";
+                if (!v || ta.value.includes(v)) return;
+                ta.value = (ta.value.trim() ? ta.value.trim() + "\n" : "") + v;
+                state.cur[field] = ta.value;
+                applyOsio(item);
+                onChange();
+            });
+            ta.addEventListener("input", () => {
+                state.cur[field] = ta.value;
+                applyOsio(item);
+                onChange();
+            });
         });
-        sec.appendChild(ks);
-
-        const div2 = document.createElement("div");
-        div2.style.marginTop = "10px";
-        div2.textContent = "Välittömästi huomiota vaativa:";
-        sec.appendChild(div2);
-
-        const hu = document.createElement("div");
-        hu.innerHTML = `
-            <label><input type="radio" name="${osio}_huomio" value="Kyllä"> Kyllä</label>
-            <label><input type="radio" name="${osio}_huomio" value="Ei" checked> Ei</label>
-        `;
-        hu.addEventListener("change",autosave);
-        sec.appendChild(hu);
-
-        sec.appendChild(createDropdown(osio,"havainnot"));
-        sec.appendChild(createDropdown(osio,"toimenpiteet"));
-
-        root.appendChild(sec);
+        acc.appendChild(item);
     });
+}
+
+function applyOsio(item) {
+    const k = item.dataset.osio;
+    const d = state.cur;
+    const kl = d[`kuntoluokka__${k}`] || "";
+    $$("[data-kl]", item).forEach(b => b.classList.toggle("on", b.dataset.kl === kl));
+    $(".kl-hint", item).textContent = KL_SELITYS[kl] || "";
+    const pill = $(".pill-kl", item);
+    pill.textContent = kl ? `KL ${kl}` : "KL –";
+    pill.className = "pill pill-kl" + (kl ? ` kl-${kl}` : "");
+    const huomio = d[`${k}_huomio`] === "Kyllä";
+    $("[data-huomio]", item).checked = huomio;
+    $(".pill-huomio", item).hidden = !huomio;
+    ["havainnot", "toimenpiteet"].forEach(t => {
+        const ta = $(`[data-teksti=${t}]`, item);
+        const v = d[`${k}_${t}_textarea`] || d[`${k}_${t}_select`] || "";
+        if (document.activeElement !== ta) ta.value = v;
+    });
+    const teksti = ["havainnot", "toimenpiteet"].some(t => (d[`${k}_${t}_textarea`] || "").trim());
+    $(".pill-teksti", item).hidden = !teksti;
 }
 
 /* ==========================================================
-    HUONEISTON LATAUS (data + kuvat)
+   02 HUONEISTOT – TOIMINNOT
 ========================================================== */
 
-async function loadApartment(i) {
-    
-    const apt = huoneistoLista[i];
-    if (!apt) {
-        console.log("❌ Huoneisto ei ole olemassa indeksillä", i);
+function bindHuoneisto() {
+    $("#ei_tarkastettu").addEventListener("change", e => {
+        state.cur.ei_tarkastettu = e.target.checked;
+        applyEiTarkastettu();
+        onChange();
+    });
+    $("#ei_tarkastettu_syy").addEventListener("input", e => {
+        state.cur.ei_tarkastettu_syy = e.target.value;
+        onChange();
+    });
+    $("#muukommentti").addEventListener("input", e => {
+        state.cur.muukommentti = e.target.value;
+        onChange();
+    });
+
+    const syySel = $("#syyValinta");
+    EI_TARKASTETTU_SYYT.forEach(t => syySel.add(new Option(t, t)));
+    syySel.addEventListener("change", () => {
+        const v = syySel.value;
+        syySel.value = "";
+        const ta = $("#ei_tarkastettu_syy");
+        if (!v || ta.value.includes(v)) return;
+        ta.value = (ta.value.trim() ? ta.value.trim() + " " : "") + v;
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    $$(".photo-slot").forEach(slot => {
+        $("input[type=file]", slot).addEventListener("change", e => uploadKuva(slot, e));
+        $(".photo-delete", slot).addEventListener("click", () => poistaKuva(slot));
+    });
+
+    $("#btnAvaaKaikki").addEventListener("click", () => {
+        const items = $$("#osiot .acc-item");
+        const open = !items.every(i => i.classList.contains("open"));
+        items.forEach(i => i.classList.toggle("open", open));
+        $("#btnAvaaKaikki").textContent = open ? "Sulje kaikki" : "Avaa kaikki";
+    });
+
+    $("#btnKopioiMat").addEventListener("click", kopioiMateriaalit);
+
+    const go = delta => gotoHuoneisto(state.current + delta);
+    $("#prevApt").addEventListener("click", () => go(-1));
+    $("#nextApt").addEventListener("click", () => go(1));
+    $("#prevApt2").addEventListener("click", () => go(-1));
+    $("#nextApt2").addEventListener("click", () => go(1));
+    $("#aptSelect").addEventListener("change", e => gotoHuoneisto(+e.target.value));
+
+    $("#btnAddTila").addEventListener("click", lisaaKylpyhuone);
+    $("#btnDelTila").addEventListener("click", poistaKylpyhuone);
+}
+
+function renderHuoneisto() {
+    const d = state.cur;
+    $("#ei_tarkastettu").checked = isTrue(d.ei_tarkastettu);
+    $("#ei_tarkastettu_syy").value = d.ei_tarkastettu_syy || "";
+    $("#muukommentti").value = d.muukommentti || "";
+    $$(".opt-group").forEach(g => applyOptGroup(g));
+    $$("#osiot .acc-item").forEach(applyOsio);
+    applyEiTarkastettu();
+}
+
+function applyEiTarkastettu() {
+    const on = $("#ei_tarkastettu").checked;
+    $("#eiTarkastettuSyy").hidden = !on;
+    $("#huoneistoForm").classList.toggle("form-disabled", on);
+}
+
+function onChange() {
+    if (state.loading) return;
+    const apt = state.huoneistot[state.current];
+    if (!apt) return;
+    const data = { ...state.cur };
+    localStorage.setItem(pendingKey(apt), JSON.stringify({ data, ts: Date.now() }));
+    state.statusCache[apt] = data;
+    setSaveStatus("saving", "Tallennetaan…");
+    saveHuoneisto();
+}
+
+const pendingKey = apt => `pending_${state.kohdeId}_${apt}`;
+
+const saveHuoneisto = debounce(async () => {
+    const apt = state.huoneistot[state.current];
+    if (!apt || !state.kohdeId) return;
+    await syncHuoneisto(apt);
+}, 700);
+
+async function syncHuoneisto(apt, kohdeId = state.kohdeId) {
+    const key = `pending_${kohdeId}_${apt}`;
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    if (!navigator.onLine) {
+        setSaveStatus("offline", "Offline – tallennetaan myöhemmin");
         return;
     }
-    
-    const localKey = `offline_${kohdeId}_${apt}`;
-    const slug = slugify(apt);
-    
-    console.log("🔵 loadApartment kutsuttu:", apt, "slug:", slug);
-    
-    isLoadingApartment = true;
-    
-    currentApartmentIndex = i;
-    document.getElementById("currentAptInput").value = apt;
-
-    // ✅ NOLLAA AINA ENSIN
-    clearApartmentForm();
-    console.log("🧹 Lomake tyhjennetty");
-
-    // 1️⃣ Tarkista offline-tallennus ensin
-    if (localStorage.getItem(localKey)) {
-        console.log("💾 Offline-tallennus löytyi!");
-        const local = JSON.parse(localStorage.getItem(localKey));
-        fillApartmentForm(local.data);
-        loadImagePreview(slug);
-        isLoadingApartment = false;
-        return;
-    }
-
-    // 2️⃣ Yritä noutaa palvelimelta
     try {
-        console.log("🌐 Noudetaan palvelimelta...");
-        const res = await fetch(
-            `${API_URL}/get-apartment/${kohdeId}/${slug}`
-        );
-        
-        console.log("📡 Palvelin vastasi:", res.status);
-
-        if (res.status === 200) {
-            const data = await res.json();
-            console.log("📦 Palvelimen data:", data);
-            fillApartmentForm(data);
-        }
-
-    } catch (err) {
-        console.log("🔴 Virhe:", err);
-        showStatus("Ei yhteyttä", "status_kartoitus");
+        const { data, ts } = JSON.parse(raw);
+        await postJSON("/upload-data", { kohde_id: kohdeId, huoneisto_slug: slugify(apt), data });
+        const now = JSON.parse(localStorage.getItem(key) || "null");
+        if (now && now.ts === ts) localStorage.removeItem(key);
+        setSaveStatus("saved", "Tallennettu");
+    } catch (e) {
+        console.error(e);
+        setSaveStatus("offline", "Ei yhteyttä – tallennetaan myöhemmin");
     }
-
-    document.getElementById("kuva1").value = "";
-    document.getElementById("kuva2").value = "";
-    loadImagePreview(slug);
-    isLoadingApartment = false;
 }
-console.log("btn löytyy:", document.getElementById("btnAddBathroom"));
 
-document.getElementById("btnAddBathroom").addEventListener("click", () => {
+function renderAptSelect() {
+    const sel = $("#aptSelect");
+    sel.innerHTML = "";
+    state.huoneistot.forEach((p, i) => sel.add(new Option(aptOtsikko(p), i)));
+    sel.value = state.current;
+}
 
-    const apt = huoneistoLista[currentApartmentIndex];
+async function gotoHuoneisto(i) {
+    if (i < 0 || i >= state.huoneistot.length || i === state.current) return;
+    await saveHuoneisto.flush();
+    state.current = i;
+    loadHuoneisto(i);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function fetchHuoneisto(apt) {
+    const pending = localStorage.getItem(pendingKey(apt));
+    if (pending) {
+        syncHuoneisto(apt);
+        return JSON.parse(pending).data;
+    }
+    return api(`/get-apartment/${encodeURIComponent(state.kohdeId)}/${slugify(apt)}`);
+}
+
+async function loadHuoneisto(i) {
+    const apt = state.huoneistot[i];
     if (!apt) return;
 
-    const base = getBaseName(apt);
+    state.loading = true;
+    state.current = i;
+    $("#aptSelect").value = i;
+    $("#aptCounter").textContent = `${i + 1} / ${state.huoneistot.length}`;
+    $("#prevApt").disabled = $("#prevApt2").disabled = i === 0;
+    $("#nextApt").disabled = $("#nextApt2").disabled = i === state.huoneistot.length - 1;
+    $("#btnDelTila").hidden = !(+tilaNro(apt) >= 2);
+    $("#btnKopioiMat").disabled = i === 0;
 
-    let count = bathroomCounts[base] || 1;
-    count++;
+    state.cur = {};
+    renderHuoneisto();
+    $$(".photo-slot").forEach(s => setSlotImage(s, null));
+    $("#huoneistoForm").classList.add("loading");
 
-    bathroomCounts[base] = count;
-
-    // ✅ ensimmäinen lisäys
-    if (count === 2) {
-        huoneistoLista = huoneistoLista.filter(a => a !== base);
-        extraBathrooms.push(`${base}-1`);
+    let data = null;
+    try {
+        data = await fetchHuoneisto(apt);
+    } catch (e) {
+        console.error(e);
+        toast("Huoneiston tietojen haku epäonnistui", true);
     }
+    if (state.huoneistot[state.current] !== apt) return; // käyttäjä siirtyi jo eteenpäin
 
-    // ✅ uusi kylppäri
-    const newApt = `${base}-${count}`;
-    extraBathrooms.push(newApt);
-
-    regenerateApartments();
-    saveMetadata();
-  
-});
-
-function loadImagePreview(slug) {
-
-    const p1 = document.getElementById("preview1");
-    const p2 = document.getElementById("preview2");
-
-    const ts = Date.now();
-
-    const url1 = `${PUBLIC_URL}/kohteet/${kohdeId}/huoneistot/${slug}/kuva1.jpg`;
-    const url2 = `${PUBLIC_URL}/kohteet/${kohdeId}/huoneistot/${slug}/kuva2.jpg`;
-
-    // ✅ KUVA 1
-    p1.src = "";
-    p1.style.display = "none";
-
-    const img1 = new Image();
-    img1.onload = () => {
-        p1.src = url1 + "?t=" + ts;
-        p1.style.display = "block";
-    };
-    img1.onerror = () => {
-        // kuvaa ei ole → älä näytä mitään
-    };
-    img1.src = url1 + "?t=" + ts;
-
-    // ✅ KUVA 2
-    p2.src = "";
-    p2.style.display = "none";
-
-    const img2 = new Image();
-    img2.onload = () => {
-        p2.src = url2 + "?t=" + ts;
-        p2.style.display = "block";
-    };
-    img2.onerror = () => {
-        // ei kuvaa → ei näytetä
-    };
-    img2.src = url2 + "?t=" + ts;
+    state.cur = data && !data.error ? data : {};
+    state.statusCache[apt] = state.cur;
+    renderHuoneisto();
+    // Avataan valmiiksi ne kohteet, joissa on jotain täytettyä
+    $$("#osiot .acc-item").forEach(item => {
+        const k = item.dataset.osio;
+        item.classList.toggle("open", !!(state.cur[`kuntoluokka__${k}`] || (state.cur[`${k}_havainnot_textarea`] || "").trim()
+            || (state.cur[`${k}_toimenpiteet_textarea`] || "").trim()));
+    });
+    $("#btnAvaaKaikki").textContent = "Avaa kaikki";
+    $("#huoneistoForm").classList.remove("loading");
+    loadKuvat(apt);
+    state.loading = false;
 }
 
-async function removeImage(num) {
+/* ---------- Kopioi materiaalit edellisestä huoneistosta ---------- */
 
-    const input = document.getElementById("kuva" + num);
-    const preview = document.getElementById("preview" + num);
+async function kopioiMateriaalit() {
+    const prev = state.huoneistot[state.current - 1];
+    if (!prev) return;
+    let d = state.statusCache[prev];
+    if (!d) {
+        try { d = await fetchHuoneisto(prev); } catch { d = null; }
+    }
+    if (!d) { toast("Edellisen huoneiston tietoja ei saatu haettua.", true); return; }
+    const keys = MATERIAALIT.flatMap(c => [c.field, c.muu].filter(Boolean));
+    if (!keys.some(k => d[k] && (!Array.isArray(d[k]) || d[k].length))) {
+        toast(`Huoneistossa ${prev} ei ole materiaalitietoja.`, true);
+        return;
+    }
+    keys.forEach(k => { state.cur[k] = Array.isArray(d[k]) ? [...d[k]] : (d[k] || ""); });
+    $$("#materiaalit .opt-group").forEach(g => applyOptGroup(g));
+    onChange();
+    toast(`Materiaalit kopioitu huoneistosta ${prev}`);
+}
 
-    input.value = "";
-    preview.src = "";
-    preview.style.display = "none";
+/* ---------- Toinen kylpyhuone samaan huoneistoon ---------- */
 
-    const filename = `kuva${num}.jpg`;
-    const apt = huoneistoLista[currentApartmentIndex];
+async function lisaaKylpyhuone() {
+    const apt = state.huoneistot[state.current];
+    if (!apt) return;
+    await saveHuoneisto.flush();
 
-    console.log("DELETE ->", {
-        kohdeId,
-        huoneisto: apt,
-        filename
+    const base = baseName(apt);
+    const olemassa = state.extraBathrooms.filter(e => baseName(e) === base).map(e => +tilaNro(e));
+    const count = Math.max(state.bathroomCounts[base] || 1, ...olemassa) + 1;
+    const uusi = `${base}-${count}`;
+    state.bathroomCounts[base] = count;
+    state.extraBathrooms.push(uusi);
+    regenerateHuoneistot();
+    renderAptSelect();
+
+    toast(`Lisätty: ${aptOtsikko(uusi)}`);
+    const idx = state.huoneistot.indexOf(uusi);
+    state.current = idx;
+    loadHuoneisto(idx);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function poistaKylpyhuone() {
+    const apt = state.huoneistot[state.current];
+    if (!apt || !(+tilaNro(apt) >= 2)) return;
+    if (!confirm(`Poistetaanko ${aptOtsikko(apt)} raportilta? Tallennetut tiedot jäävät talteen.`)) return;
+    await saveHuoneisto.flush();
+    state.extraBathrooms = state.extraBathrooms.filter(e => e !== apt);
+    const idx = Math.max(0, state.current - 1);
+    regenerateHuoneistot();
+    renderAptSelect();
+    state.current = Math.min(idx, state.huoneistot.length - 1);
+    loadHuoneisto(state.current);
+}
+
+/* ---------- Valokuvat (kuva1.jpg / kuva2.jpg) ---------- */
+
+const kuvaPath = (apt, idx) => `kohteet/${state.kohdeId}/huoneistot/${slugify(apt)}/kuva${idx}.jpg`;
+
+function setSlotImage(slot, src) {
+    const img = $("img", slot);
+    slot.dataset.uploaded = src ? "1" : "0";
+    if (src) {
+        img.src = src;
+        img.hidden = false;
+        $(".photo-text", slot).hidden = true;
+    } else {
+        img.hidden = true;
+        img.removeAttribute("src");
+        $(".photo-text", slot).hidden = false;
+    }
+    updatePhotoCount();
+}
+
+function updatePhotoCount() {
+    const n = $$(".photo-slot").filter(s => s.dataset.uploaded === "1").length;
+    $("#photoCount").textContent = `${n} / 2 kuvaa`;
+}
+
+function loadKuvat(apt) {
+    $$(".photo-slot").forEach(slot => {
+        const url = imageUrl(kuvaPath(apt, slot.dataset.index));
+        const probe = new Image();
+        probe.onload = () => { if (state.huoneistot[state.current] === apt) setSlotImage(slot, url); };
+        probe.src = url;
     });
+}
+
+async function uploadKuva(slot, e) {
+    const file = e.target.files[0];
+    e.target.value = "";
+    const apt = state.huoneistot[state.current];
+    if (!file || !apt) return;
+
+    const idx = slot.dataset.index;
+    const wasUploaded = slot.dataset.uploaded === "1";
+    const oldSrc = $("img", slot).src;
+    setSlotImage(slot, URL.createObjectURL(file));
+    slot.classList.add("uploading");
 
     try {
-        const res = await fetch(`${API_URL}/delete-image`, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                kohdeId,
-                huoneisto: apt,
-                filename
-            })
-        });
-
-        console.log("STATUS:", res.status);
-
-        if (!res.ok) {
-            console.error("❌ backend virhe");
-        } else {
-            console.log("✅ poistettu myös R2:sta");
-        }
-
+        setSaveStatus("saving", "Tallennetaan kuvaa…");
+        const form = new FormData();
+        form.append("kohde_id", state.kohdeId);
+        form.append("huoneisto_slug", slugify(apt));
+        form.append("index", idx);
+        form.append("file", await compressImage(file), "image.jpg");
+        await api("/upload-image", { method: "POST", body: form });
+        setSaveStatus("saved", "Kuva tallennettu");
     } catch (err) {
-        console.error("❌ backend delete failed", err);
+        console.error(err);
+        toast("Kuvan tallennus epäonnistui. Tarkista yhteys ja yritä uudelleen.", true);
+        setSaveStatus("error", "Kuvan tallennus epäonnistui");
+        setSlotImage(slot, wasUploaded ? oldSrc : null);
+    } finally {
+        slot.classList.remove("uploading");
     }
 }
 
-
-function fillApartmentForm(data) {
-    console.log("📝 fillApartmentForm() kutsuttu, data:", data);
-    // ✅ Ei tarkastettu
-    const eiTark = document.getElementById("ei_tarkastettu");
-    
-    if (eiTark) {
-        eiTark.checked = !!data["ei_tarkastettu"];
-        toggleEiTarkastettu(eiTark.checked);
+async function poistaKuva(slot) {
+    const apt = state.huoneistot[state.current];
+    if (!apt || slot.dataset.uploaded !== "1") return;
+    if (!confirm("Poistetaanko kuva?")) return;
+    try {
+        await postJSON("/delete-image", { kohdeId: state.kohdeId, huoneisto: slugify(apt), filename: `kuva${slot.dataset.index}.jpg` });
+        setSlotImage(slot, null);
+        toast("Kuva poistettu");
+    } catch (e) {
+        console.error(e);
+        toast("Kuvan poisto epäonnistui", true);
     }
-    if (data["ei_tarkastettu_syy"]) {
-        const syyEl = document.getElementById("ei_tarkastettu_syy");
-        if (syyEl) {
-            syyEl.value = data["ei_tarkastettu_syy"];
-            syyEl.style.display = "block";
-        }
-    }
-    const fields = document.querySelectorAll(
-        "#dynaamiset_osiot input, #dynaamiset_osiot textarea, #dynaamiset_osiot select"
-    );
-
-    fields.forEach(el => {
-        if (el.type === "radio") {
-            if (data[el.name] === el.value) el.checked = true;
-        } 
-        else if (el.tagName === "SELECT") {
-            if (data[el.id] !== undefined) {
-                el.value = data[el.id];
-                el.dispatchEvent(new Event('change', { bubbles: true }));
-            }
-        }
-        else if (data[el.id] !== undefined) {
-            el.value = data[el.id];
-        }
-    });
-    document.querySelectorAll('input[name="pintarakenteiden_ika"]').forEach(rb => rb.checked = false);
-    document.querySelectorAll('input[name="kayttoika_jaljella"]').forEach(rb => rb.checked = false);
-    // ✅ MATERIAALIEN KÄSITTELY - EI .get() !
-
-    // Lattia
-    if (data["materiaalit_lattia_valinta"]) {
-        const el = document.querySelector(`input[name="materiaalit_lattia_valinta"][value="${data["materiaalit_lattia_valinta"]}"]`);
-        if (el) el.checked = true;
-    }
-    if (data["materiaalit_lattia_muu"]) {
-        const muuEl = document.getElementById("materiaalit_lattia_muu");
-        if (muuEl) muuEl.value = data["materiaalit_lattia_muu"];
-    }
-
-    // Seinät
-    if (data["materiaalit_seinat_valinta"]) {
-        const el = document.querySelector(`input[name="materiaalit_seinat_valinta"][value="${data["materiaalit_seinat_valinta"]}"]`);
-        if (el) el.checked = true;
-    }
-    if (data["materiaalit_seinat_muu"]) {
-        const muuEl = document.getElementById("materiaalit_seinat_muu");
-        if (muuEl) muuEl.value = data["materiaalit_seinat_muu"];
-    }
-
-    // Katto
-    if (data["materiaalit_katto_valinta"]) {
-        const el = document.querySelector(`input[name="materiaalit_katto_valinta"][value="${data["materiaalit_katto_valinta"]}"]`);
-        if (el) el.checked = true;
-    }
-    if (data["materiaalit_katto_muu"]) {
-        const muuEl = document.getElementById("materiaalit_katto_muu");
-        if (muuEl) muuEl.value = data["materiaalit_katto_muu"];
-    }
-
-    // Vesiputket
-    document.querySelectorAll('input[name="materiaalit_vesiputket"]').forEach(cb => cb.checked = false);
-    if (data["materiaalit_vesiputket"]) {
-        const vals = Array.isArray(data["materiaalit_vesiputket"]) ? data["materiaalit_vesiputket"] : [data["materiaalit_vesiputket"]];
-        vals.forEach(val => {
-            const el = document.querySelector(`input[name="materiaalit_vesiputket"][value="${val}"]`);
-            if (el) el.checked = true;
-        });
-    }
-
-    // Lämpöputket
-    document.querySelectorAll('input[name="materiaalit_lampoputket"]').forEach(cb => cb.checked = false);
-    if (data["materiaalit_lampoputket"]) {
-        const vals = Array.isArray(data["materiaalit_lampoputket"]) ? data["materiaalit_lampoputket"] : [data["materiaalit_lampoputket"]];
-        vals.forEach(val => {
-            const el = document.querySelector(`input[name="materiaalit_lampoputket"][value="${val}"]`);
-            if (el) el.checked = true;
-        });
-    }
-    
-    // Pintarakenteiden ikä
-    if (data["pintarakenteiden_ika"]) {
-        const el = document.querySelector(
-            `input[name="pintarakenteiden_ika"][value="${data["pintarakenteiden_ika"]}"]`
-        );
-        if (el) el.checked = true;
-    }
-
-    // ✅ Märkätilan jäljellä oleva käyttöikä
-    if (data["kayttoika_jaljella"]) {
-        const el = document.querySelector(
-            `input[name="kayttoika_jaljella"][value="${data["kayttoika_jaljella"]}"]`
-        );
-        if (el) el.checked = true;
-    }
-    
-    // ✅ Muut havainnot
-    document.getElementById("muukommentti").value =
-        data.muukommentti || "";
-
-    if (data["kokonaiskunto"]) {
-    const el = document.querySelector(
-        `input[name="kokonaiskunto"][value="${data["kokonaiskunto"]}"]`
-    );
-    if (el) el.checked = true;
-}
-}
-
-function clearApartmentForm() {
-    const fields = document.querySelectorAll(
-        "#dynaamiset_osiot input, #dynaamiset_osiot textarea, #dynaamiset_osiot select"
-    );
-
-fields.forEach(el => {
-    if (el.type === "radio") {
-        if (el.value === "Ei") el.checked = true;
-    } else {
-        el.value = "";
-    }
-     const syy = document.getElementById("ei_tarkastettu_syy");
-    if (syy) {
-        syy.value = "";
-        syy.style.display = "none";
-    }
-    // ===== NOLLAA MATERIAALIT =====
-    document.querySelectorAll(
-        'input[name^="materiaalit_"]'
-    ).forEach(el => el.checked = false);
-
-    document.getElementById("materiaalit_lattia_muu").value = "";
-    document.getElementById("materiaalit_seinat_muu").value = "";
-    document.getElementById("materiaalit_katto_muu").value = "";
- 
-    });
-
-    document.getElementById("preview1").style.display = "none";
-    document.getElementById("preview2").style.display = "none";
-
-    document.querySelectorAll('input[name="kokonaiskunto"]')
-    .forEach(rb => rb.checked = false);
 }
 
 /* ==========================================================
-    AUTOSAVE (HUONEISTO)
+   03 RAPORTTI
 ========================================================== */
 
-function saveApartmentDataLocally(kohdeId, huoneisto, data) {
-    const key = `offline_${kohdeId}_${huoneisto}`;
-    localStorage.setItem(key, JSON.stringify({
-        data,
-        ts: Date.now()
+function bindRaportti() {
+    $("#btnPaivitaTilanne").addEventListener("click", () => refreshTilanne(true));
+    $("#btnCreatePdf").addEventListener("click", generatePDF);
+}
+
+async function fetchAll(force = false) {
+    await Promise.all(state.huoneistot.map(async apt => {
+        const pending = localStorage.getItem(pendingKey(apt));
+        if (pending) { state.statusCache[apt] = JSON.parse(pending).data; return; }
+        if (state.statusCache[apt] && !force) return;
+        try {
+            state.statusCache[apt] = await api(`/get-apartment/${encodeURIComponent(state.kohdeId)}/${slugify(apt)}`);
+        } catch {
+            state.statusCache[apt] = state.statusCache[apt] || {};
+        }
     }));
 }
-async function syncCurrentApartment() {
-    const apt = huoneistoLista[currentApartmentIndex];
-    const key = `offline_${kohdeId}_${apt}`;
 
-    if (!localStorage.getItem(key)) return;
-    if (!navigator.onLine) return;
+async function refreshTilanne(force = false) {
+    const root = $("#tilanne");
+    root.innerHTML = '<span class="hint">Haetaan…</span>';
+    $("#jakauma").innerHTML = "";
+    await fetchAll(force);
+    root.innerHTML = "";
 
-    const payload = JSON.parse(localStorage.getItem(key));
+    const counts = { "4": 0, "3": 0, "2": 0, "1": 0 };
+    let puuttuu = 0, eiTarkLkm = 0;
 
-    await fetch(
-        `${API_URL}/upload-data`,
-        {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                kohde_id: kohdeId,
-                huoneisto_slug: slugify(apt),
-                data: payload.data
-            })
+    state.huoneistot.forEach((apt, i) => {
+        const d = state.statusCache[apt] || {};
+        const eiTark = isTrue(d.ei_tarkastettu);
+        const kl = String(d.kokonaiskunto || "");
+        if (counts[kl] !== undefined) counts[kl]++;
+        const huomiot = OSIOT.filter(o => d[`${o.key}_huomio`] === "Kyllä").map(o => o.nimi);
+
+        let tila, pill;
+        if (eiTark) {
+            eiTarkLkm++;
+            tila = (d.ei_tarkastettu_syy || "").trim() || "Ei tarkastettu";
+            pill = '<span class="pill has">Ei tarkastettu</span>';
+        } else if (!kl) {
+            puuttuu++;
+            const osia = OSIOT.filter(o => d[`kuntoluokka__${o.key}`]).length;
+            tila = osia ? `${osia} kohdetta arvioitu – kokonaiskuntoluokka puuttuu` : "Täyttämättä";
+            pill = '<span class="pill">Kesken</span>';
+        } else {
+            tila = [d.kayttoika_jaljella ? `Käyttöikä ${d.kayttoika_jaljella}` : "Käyttöikä puuttuu",
+                    huomiot.length ? `Huomio: ${huomiot.join(", ")}` : ""].filter(Boolean).join(" · ");
+            pill = `<span class="pill pill-kl kl-${kl}">KL ${kl}</span>`;
         }
-    );
 
-    localStorage.removeItem(key);
-}
-
-function saveApartmentData() {
-    const currentApt = huoneistoLista[currentApartmentIndex];
-    const data = collectApartmentData();
-
-    if (!currentApt || !kohdeId) {
-        console.log("❌ currentApt tai kohdeId puuttuu");
-        return;
-    }
-
-    console.log("🌐 Lähetetään palvelimelle:", {
-        kohde_id: kohdeId,
-        huoneisto_slug: slugify(currentApt),
-        data: data
+        const row = document.createElement("div");
+        row.className = "status-row";
+        row.innerHTML = `<b></b><span class="muted"></span>${pill}`;
+        $("b", row).textContent = apt;
+        $(".muted", row).textContent = tila;
+        row.title = "Avaa huoneisto";
+        row.addEventListener("click", () => { state.current = i; openTab("huoneistot"); });
+        root.appendChild(row);
     });
 
-    fetch(`${API_URL}/upload-data`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            kohde_id: kohdeId,
-            huoneisto_slug: slugify(currentApt),
-            data: data
-        })
-    })
-    .then(res => res.json())
-    .then(result => {
-        console.log("✅ Palvelimelle tallennettu:", result);
-    })
-    .catch(err => {
-        console.log("🔴 Virhe palvelimelle tallennuksessa:", err);
-    });
+    const max = Math.max(1, ...Object.values(counts));
+    $("#jakauma").innerHTML = ["4", "3", "2", "1"].map(k => `
+        <div class="jakauma-row"><span class="pill pill-kl kl-${k}">KL ${k}</span>
+        <span class="jakauma-bar"><span class="kl-bg-${k}" style="width:${counts[k] / max * 100}%"></span></span>
+        <b>${counts[k]}</b></div>`).join("") +
+        `<p class="hint">${state.huoneistot.length} huoneistoa · ${eiTarkLkm} ei tarkastettu · ${puuttuu} kesken</p>`;
 }
-function autosave() {
-    console.log("📞 autosave() kutsuttu");
-    if (isLoadingApartment) {
-        console.log("⛔ isLoadingApartment = TRUE, palautetaan");
+
+async function generatePDF() {
+    if (!state.kohdeId) {
+        toast("Täytä ensin kohteen tiedot.", true);
         return;
     }
+    await saveHuoneisto.flush();
+    for (const apt of state.huoneistot) await syncHuoneisto(apt);
+    await saveMetadata.flush();
 
-    const data = collectApartmentData();
-    const currentApt = huoneistoLista[currentApartmentIndex];
-    console.log("📦 Kerätään data huoneistolle:", currentApt);
-    if (!currentApt || !kohdeId) {
-        console.log("❌ currentApt tai kohdeId puuttuu");
-        return;
-    }
+    const isMobile = window.innerWidth < 768;
+    const win = isMobile ? null : window.open("", "_blank");
 
-    saveApartmentDataLocally(kohdeId, currentApt, data);
-    console.log("💾 Tallennettu lokaalisti");
-
-    if (navigator.onLine) {
-        console.log("🌐 Online - kutsutaan saveApartmentData()");
-        saveApartmentData();
-    } else {
-        console.log("📴 Offline - ei palvelimeen tallennusta");
-    }
-}
-
-function collectApartmentData() {
-    const data = {};
-    const syy = document.getElementById("ei_tarkastettu_syy");
-    if (syy && syy.value) {
-        data.ei_tarkastettu_syy = syy.value;
-    }
-    // ✅ KERÄÄ kaikki tavalliset kentät
-    document.querySelectorAll("#dynaamiset_osiot input, #dynaamiset_osiot textarea, #dynaamiset_osiot select")
-        .forEach(el => {
-
-            // ohita radio (käsitellään erikseen)
-            if (el.type === "radio") return;
-
-            if (el.type === "checkbox") return;
-
-            if (el.id) {
-                data[el.id] = el.value;
-            }
-        });
-
-    // ✅ Ei tarkastettu
-    const eiTark = document.getElementById("ei_tarkastettu");
-    if (eiTark) {
-        console.log("✅ ei_tarkastettu:", eiTark.checked);
-        data.ei_tarkastettu = eiTark.checked;
-    }
-
-    // ✅ Radiot
-    const ika = document.querySelector('input[name="pintarakenteiden_ika"]:checked');
-    if (ika) data.pintarakenteiden_ika = ika.value;
-
-    const kayttoika = document.querySelector('input[name="kayttoika_jaljella"]:checked');
-    if (kayttoika) data.kayttoika_jaljella = kayttoika.value;
-
-    console.log("📦 Kerätyt tiedot:", data);
-    
-    if (eiTark !== null) {
-        console.log("✅ ei_tarkastettu checked:", eiTark.checked);
-        data.ei_tarkastettu = eiTark.checked;
-    }
-    
-    const dynaamisetKentat = document.querySelectorAll(
-        "#dynaamiset_osiot input, #dynaamiset_osiot textarea, #dynaamiset_osiot select"
-    );
-
-    dynaamisetKentat.forEach(el => {
-        if (el.type === "radio") {
-            if (el.checked) data[el.name] = el.value;
-        }
-        else if (el.type === "checkbox") {
-            if (!data[el.name]) data[el.name] = [];
-            if (el.checked) data[el.name].push(el.value);
-        }
-        else {
-            data[el.id] = el.value;
-            if (el.id.includes("kuntoluokka")) {
-                console.log("💾 Tallennetaan kuntoluokka:", el.id, "=", el.value);
-            }
-        }
-    });
-
-    // ✅ LISÄÄ MATERIAALIT
-    
-    // Lattia
-    const lattiaValinta = document.querySelector('input[name="materiaalit_lattia_valinta"]:checked');
-    if (lattiaValinta) {
-        data["materiaalit_lattia_valinta"] = lattiaValinta.value;
-    }
-    const lattiaMuu = document.getElementById("materiaalit_lattia_muu");
-    if (lattiaMuu && lattiaMuu.value) {
-        data["materiaalit_lattia_muu"] = lattiaMuu.value;
-    }
-
-    // Seinät
-    const seinatValinta = document.querySelector('input[name="materiaalit_seinat_valinta"]:checked');
-    if (seinatValinta) {
-        data["materiaalit_seinat_valinta"] = seinatValinta.value;
-    }
-    const seinatMuu = document.getElementById("materiaalit_seinat_muu");
-    if (seinatMuu && seinatMuu.value) {
-        data["materiaalit_seinat_muu"] = seinatMuu.value;
-    }
-
-    // Katto
-    const kattoValinta = document.querySelector('input[name="materiaalit_katto_valinta"]:checked');
-    if (kattoValinta) {
-        data["materiaalit_katto_valinta"] = kattoValinta.value;
-    }
-    const kattoMuu = document.getElementById("materiaalit_katto_muu");
-    if (kattoMuu && kattoMuu.value) {
-        data["materiaalit_katto_muu"] = kattoMuu.value;
-    }
-
-    // Vesiputket (checkboxes)
-    const vesiputketChecked = document.querySelectorAll('input[name="materiaalit_vesiputket"]:checked');
-    if (vesiputketChecked.length > 0) {
-        data["materiaalit_vesiputket"] = Array.from(vesiputketChecked).map(cb => cb.value);
-    }
-
-    // Lämpöputket (checkboxes)
-    const lampoputketChecked = document.querySelectorAll('input[name="materiaalit_lampoputket"]:checked');
-    if (lampoputketChecked.length > 0) {
-        data["materiaalit_lampoputket"] = Array.from(lampoputketChecked).map(cb => cb.value);
-    }
-    
-    // Pintarakenteiden ikä (radio)
-    const ikaValinta = document.querySelector('input[name="pintarakenteiden_ika"]:checked');
-    if (ikaValinta) {
-        data["pintarakenteiden_ika"] = ikaValinta.value;
-    }
-    
-    // Märkätilan jäljellä oleva käyttöikä
-    const kayttoikaValinta = document.querySelector('input[name="kayttoika_jaljella"]:checked');
-    if (kayttoikaValinta) {
-        data["kayttoika_jaljella"] = kayttoikaValinta.value;
-    }
-    // Muut havainnot
-    data["muukommentti"] =
-        document.getElementById("muukommentti")?.value || "";
-    
-    const kokonais = document.querySelector('input[name="kokonaiskunto"]:checked');
-    if (kokonais) {
-        data.kokonaiskunto = kokonais.value;
-    }
-    console.log("📦 Kerätyt tiedot:", data);
-
-    return data;
-}
-    
-// ==========================================================
-//  HUONEISTON SYNKKAUS ENNEN NAVIGAATIOTA
-// ==========================================================
-
-async function syncCurrentApartment() {
-    if (!kohdeId) return;
-    if (!huoneistoLista.length) return;
-
-    const apt = huoneistoLista[currentApartmentIndex];
-    const key = `offline_${kohdeId}_${apt}`;
-
-    if (!localStorage.getItem(key)) return;
-    if (!navigator.onLine) return;
-
+    $("#pdfOverlay").hidden = false;
     try {
-        const payload = JSON.parse(localStorage.getItem(key));
-
-        await fetch(
-            `${API_URL}/upload-data`,
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                    kohde_id: kohdeId,
-                    huoneisto_slug: slugify(apt),
-                    data: payload.data
-                })
-            }
-        );
-
-        // Kun backend on synkattu, poistetaan local-cache
-        localStorage.removeItem(key);
-
+        const data = await api(`/generate-report/${encodeURIComponent(state.kohdeId)}`, { method: "POST" });
+        if (!data.url) throw new Error(data.error || "Tuntematon virhe");
+        const url = data.url + "?t=" + Date.now();
+        if (win) win.location.href = url;
+        else window.location.href = url;
     } catch (e) {
-        console.warn("Huoneiston synkkaus epäonnistui:", e);
+        console.error(e);
+        if (win) win.close();
+        toast("Raportin luonti epäonnistui: " + e.message, true);
+    } finally {
+        $("#pdfOverlay").hidden = true;
     }
 }
-
-
-// ==========================================================
-//  NAVIGAATIO: EDELLINEN HUONEISTO
-// ==========================================================
-
-document.getElementById("prevApt").addEventListener("click", async () => {
-    if (currentApartmentIndex <= 0) return;
-
-    await syncCurrentApartment();
-
-    currentApartmentIndex--;
-    loadApartment(currentApartmentIndex);
-});
-
-
-// ==========================================================
-//  NAVIGAATIO: SEURAAVA HUONEISTO
-// ==========================================================
-
-document.getElementById("nextApt").addEventListener("click", async () => {
-    if (currentApartmentIndex >= huoneistoLista.length - 1) return;
-
-    await syncCurrentApartment();
-
-    currentApartmentIndex++;
-    loadApartment(currentApartmentIndex);
-});
-
-
-// ==========================================================
-//  NAVIGAATIO: SUORA VALINTA INPUTISTA
-// ==========================================================
-
-document.getElementById("currentAptInput").addEventListener("change", async () => {
-    const val = document.getElementById("currentAptInput").value;
-    const idx = huoneistoLista.indexOf(val);
-
-    if (idx === -1 || idx === currentApartmentIndex) return;
-
-    await syncCurrentApartment();
-
-    currentApartmentIndex = idx;
-    loadApartment(idx);
-});
-
 
 /* ==========================================================
-    KUVA1 / KUVA2 ESIKATSELU + TALLENNUS
+   SYNKRONOINTI KUN YHTEYS PALAA
 ========================================================== */
 
-function previewSelectedImage(fileInputId, previewId) {
-    const input = document.getElementById(fileInputId);
-    const preview = document.getElementById(previewId);
-    const file = input.files[0];
-
-    if (!file) {
-        preview.style.display = "none";
-        preview.src = "";
-        return;
+window.addEventListener("online", async () => {
+    const keys = Object.keys(localStorage).filter(k => k.startsWith("pending_"));
+    for (const k of keys) {
+        const rest = k.slice("pending_".length);
+        const i = rest.lastIndexOf("_");
+        await syncHuoneisto(rest.slice(i + 1), rest.slice(0, i));
     }
-
-    preview.src = URL.createObjectURL(file);
-    preview.style.display = "block";
-}
-
-async function loadApartment(i) {
-    
-    const apt = huoneistoLista[i];
-    if (!apt) {
-        console.log("❌ Huoneisto ei ole olemassa indeksillä", i);
-        return;
-    }
-    
-    const localKey = `offline_${kohdeId}_${apt}`;
-    const slug = slugify(apt);
-    
-    console.log("🔵 loadApartment kutsuttu:", apt, "slug:", slug);
-    
-    isLoadingApartment = true;
-    
-    currentApartmentIndex = i;
-    document.getElementById("currentAptInput").value = apt;
-
-    // ✅ NOLLAA AINA ENSIN
-    clearApartmentForm();
-    console.log("🧹 Lomake tyhjennetty");
-
-    // 1️⃣ Tarkista offline-tallennus ensin
-    if (localStorage.getItem(localKey)) {
-        console.log("💾 Offline-tallennus löytyi!");
-        const local = JSON.parse(localStorage.getItem(localKey));
-        fillApartmentForm(local.data);
-        loadImagePreview(slug);
-        isLoadingApartment = false;
-        return;
-    }
-
-    // 2️⃣ Yritä noutaa palvelimelta
-    try {
-        console.log("🌐 Noudetaan palvelimelta...");
-        const res = await fetch(
-            `${API_URL}/get-apartment/${kohdeId}/${slug}`
-        );
-        
-        console.log("📡 Palvelin vastasi:", res.status);
-
-        if (res.status === 200) {
-            const data = await res.json();
-            console.log("📦 Palvelimen data:", data);
-            fillApartmentForm(data);
-        }
-
-    } catch (err) {
-        console.log("🔴 Virhe:", err);
-        showStatus("Ei yhteyttä", "status_kartoitus");
-    }
-
-    document.getElementById("kuva1").value = "";
-    document.getElementById("kuva2").value = "";
-    loadImagePreview(slug);
-    isLoadingApartment = false;
-}
-async function uploadApartmentImage(index) {
-    if (!kohdeId || !huoneistoLista.length) {
-        alert("Kohde tai huoneisto ei ole valittuna.");
-        return;
-    }
-   
-    const apt = huoneistoLista[currentApartmentIndex];
-    if (!apt) return;
-
-    const slug = slugify(apt);
-    const input = document.getElementById(`kuva${index}`);
-    const file = input.files[0];
-    if (!file) return;
-    
-    const compressed = await compressImage(file);
-
-    console.log("Original:", file.size);
-    console.log("Compressed:", compressed.size);
-
-    const form = new FormData();
-    form.append("kohde_id", kohdeId);
-    form.append("huoneisto_slug", slug);
-    form.append("index", index.toString());
-    form.append("file", compressed, "image.jpg"); 
-
-    try {
-        const res = await fetch(
-            `${API_URL}/upload-image`,
-            {
-                method: "POST",
-                body: form
-            }
-        );
-
-        if (!res.ok) {
-            throw new Error(await res.text());
-        }
-
-        showStatus(`Kuva ${index} tallennettu ✅`, "status_kartoitus");
-        
-        const apt = huoneistoLista[currentApartmentIndex];
-                const slug = slugify(apt);
-
-                const url = `${PUBLIC_URL}/kohteet/${kohdeId}/huoneistot/${slug}/kuva${index}.jpg`;
-
-                const preview = document.getElementById(`preview${index}`);
-
-                // ✅ pakota uusi lataus (cache-busting)
-                preview.src = url + "?t=" + Date.now();
-
-    } catch (e) {
-        console.error("Kuvan upload epäonnistui:", e);
-        showStatus("Kuvan tallennus epäonnistui ❌", "status_kartoitus");
-    }
-}
-document.getElementById("kuva1").addEventListener("change", () => {
-    previewSelectedImage("kuva1","preview1");
-    uploadApartmentImage(1);
+    saveMetadata();
 });
 
-document.getElementById("kuva2").addEventListener("change", () => {
-    previewSelectedImage("kuva2","preview2");
-    uploadApartmentImage(2);
-});
-
-/* ==========================================================
-    SIVUN LATAUS
-========================================================== */
-
-document.addEventListener("click", (e) => {
-    if (e.target && e.target.id === "ei_tarkastettu") {
-
-        const checked = e.target.checked;
-
-        console.log("✅ checkbox klikattu:", checked);
-
-        // ✅ VIIVE KORJAA BUGI
-        setTimeout(() => {
-            toggleEiTarkastettu(checked);
-            autosave();
-        }, 10);
-    }
-});
-
-document.addEventListener("DOMContentLoaded", () => {
-    const checkbox = document.getElementById("ei_tarkastettu");
-
-    if (checkbox) {
-        checkbox.addEventListener("change", function () {
-            toggleEiTarkastettu(this.checked);
-        });
-    }
-});
-/* ==========================================================
-    SYNKRONOINTI KUN YHTEYS PALAA
-========================================================== */
-
-async function syncOfflineData() {
-    if (!navigator.onLine) return;
-
-    for (let key of Object.keys(localStorage)) {
-        if (!key.startsWith("offline_")) continue;
-
-        try {
-            const [, kohdeId, apt] = key.split("_");
-            const payload = JSON.parse(localStorage.getItem(key));
-
-            await fetch(
-                `${API_URL}/upload-data`,
-                {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                        kohde_id: kohdeId,
-                        huoneisto_slug: slugify(apt),
-                        data: payload.data
-                    })
-                }
-            );
-
-            localStorage.removeItem(key);
-        } catch {
-            // jätetään jonoon
-        }
-    }
-}
-window.addEventListener("online", syncOfflineData);
+window.addEventListener("offline", () => setSaveStatus("offline", "Offline"));

@@ -2,614 +2,257 @@
 <html lang="fi">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kosteuskartoitus</title>
-    <link rel="stylesheet" href="styles.css">
-    <style>
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f2f2f2;
-        }
-        
-    .form-disabled {
-        opacity: 0.4;
-    }
-    
-    .form-disabled input,
-    .form-disabled select,
-    .form-disabled textarea {
-        pointer-events: none;
-    }
-    
-    .ei-tarkastettu-wrapper {
-        margin-left: auto; /* vie oikealle */
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-    }
-
-        /* TABIT */
-        .tabs {
-            display: flex;
-            background: #2c3e50;
-            color: white;
-        }
-
-        .tab {
-            padding: 15px 20px;
-            cursor: pointer;
-            border-right: 1px solid #1b2a36;
-        }
-
-        .tab.active {
-            background: #34495e;
-            font-weight: bold;
-        }
-
-        .content {
-            padding: 20px;
-        }
-
-        /* Osiot */
-        .section-title {
-            margin-top: 30px;
-            font-size: 20px;
-            font-weight: bold;
-            border-bottom: 2px solid #555;
-            padding-bottom: 5px;
-            margin-bottom: 15px;
-        }
-
-        .form-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(250px,1fr));
-            gap: 15px;
-            margin-bottom: 20px;
-        }
-
-        input[type="text"],
-        input[type="email"],
-        input[type="tel"],
-        input[type="date"],
-        input[type="number"],
-        select {
-            width: 100%;
-            padding: 10px;
-            border: 1px solid #aaa;
-            border-radius: 4px;
-            box-sizing: border-box;
-        }
-
-        input[type="file"] {
-            margin-top: 10px;
-        }
-
-        .rappu-row {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 10px;
-            align-items: center;
-        }
-
-        .btn {
-            padding: 10px 20px;
-            background: #3498db;
-            color: white;
-            border: none;
-            cursor: pointer;
-            border-radius: 4px;
-            margin-top: 10px;
-        }
-
-        .btn:hover {
-            background: #2980b9;
-        }
-
-        #huoneistoLista {
-            background: white;
-            padding: 10px;
-            border-radius: 4px;
-            max-height: 200px;
-            overflow-y: auto;
-            border: 1px solid #ddd;
-        }
-
-        /* Huoneistonavigointi */
-        .apt-nav {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            margin-bottom: 20px;
-        }
-
-        .apt-nav button {
-            padding: 8px 14px;
-            background: #34495e;
-            border: none;
-            color: white;
-            border-radius: 4px;
-            cursor: pointer;
-        }
-
-        .apt-nav input {
-            padding: 10px;
-            width: 120px;
-            border: 1px solid #aaa;
-            border-radius: 4px;
-            text-align: center;
-        }
-
-        #dynaamiset_osiot {
-            background: white;
-            padding: 15px;
-            border-radius: 4px;
-            border: 1px solid #ddd;
-        }
-
-        #status, #status_kartoitus {
-            margin-top: 10px;
-            font-weight: bold;
-            color: green;
-        }
-
-        .pdf-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(255,255,255,0.95);
-            z-index: 999999;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .pdf-spinner {
-            width: 48px;
-            height: 48px;
-            border: 4px solid #C3D9E8;
-            border-top-color: #2c6bed;
-            border-radius: 50%;
-            animation: spin 0.9s linear infinite;
-            margin-bottom: 20px;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-    </style>
-</head>         
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#3B404C">
+    <title>Kosteuskartoitus – Rakmentor</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="rakmentor-logo.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=8">
+</head>
 <body>
 
-    <!-- TABIT -->
-    <div class="tabs">
-        <div class="tab active" id="tabPerustiedot">Perustiedot</div>
-        <div class="tab" id="tabKartoitus">Huoneistot</div>
+<!-- =========================================================
+     YLÄPALKKI
+========================================================== -->
+<header class="topbar">
+    <div class="topbar-inner">
+        <div class="brand">
+            <img src="rakmentor-logo.png" alt="Rakmentor" class="brand-logo">
+            <span class="brand-app">Märkätilojen kosteuskartoitus</span>
+            <span class="env-badge" id="envBadge" hidden>DEV</span>
+        </div>
+        <div class="topbar-right">
+            <span id="saveStatus" class="save-status" data-state="idle">Ei muutoksia</span>
+        </div>
     </div>
 
-    <!-- ========================= -->
-    <!--     PERUSTIEDOT-TABI     -->
-    <!-- ========================= -->
-    <div class="content" id="perustiedotTab">
-
-        <!-- ✅ KOHDEHAKU -->
-        <div class="section-title">Hae aiempi kohde</div>
-        <input 
-            type="text" 
-            id="kohde_haku" 
-            placeholder="Kirjoita kohteen nimi..." 
-            style="width:100%; padding:10px; margin-bottom:10px;"
-        >
-        <div id="kohdeHakulista" 
-             style="background:white; border:1px solid #ddd; padding:10px; border-radius:4px; max-height:200px; overflow-y:auto;">
-        </div>
-
-        <!-- ✅ TILAAJA -->
-        <div class="section-title">Tilaajan tiedot</div>
-        <div class="form-grid">
-            <input type="text" id="tilaaja_etunimi" placeholder="Etunimi">
-            <input type="text" id="tilaaja_sukunimi" placeholder="Sukunimi">
-            <input type="text" id="tilaaja_yritys" placeholder="Yritys">
-            <input type="email" id="tilaaja_email" placeholder="Sähköposti">
-            <input type="tel" id="tilaaja_puhelin" placeholder="Puhelin">
-            <input type="text" id="tilaaja_osoite" placeholder="Osoite">
-            <input type="text" id="tilaaja_postinumero" placeholder="Postinumero">
-            <input type="text" id="tilaaja_postitoimipaikka" placeholder="Postitoimipaikka">
-        </div>
-
-        <!-- ✅ KOHDE -->
-        <div class="section-title">Kohteen tiedot</div>
-        <div class="form-grid">
-            <input type="text" id="kohde_nimi" placeholder="Kohteen nimi">
-            <input type="text" id="kohde_osoite" placeholder="Osoite">
-            <input type="text" id="kohde_postinumero" placeholder="Postinumero">
-            <input type="text" id="kohde_postitoimipaikka" placeholder="Postitoimipaikka">
-            <input type="date" id="kohde_paiva" placeholder="Tarkastuspäivä">
-            <input type="text" id="kohde_tarkastaja" placeholder="Tarkastajan nimi">
-        </div>
-
-        <!-- ✅ KANSIKUVA + ESIKATSELU -->
-        <div class="section-title">Kohteen kansikuva</div>
-        <div>
-            <input type="file" id="kansikuva" accept="image/*">
-            <br>
-            <img id="kansiPreview" 
-                 style="max-width:250px; display:none; margin-top:10px; border:1px solid #ccc; border-radius:4px;">
-        </div>
-
-        <!-- ✅ RAPUT -->
-        <div class="section-title">Rappujen syöttö</div>
-
-        <div class="rappu-row">
-            <input type="text" id="rappu_nimi" placeholder="Rappu (esim. 'Talo A')">
-            <input type="number" id="rappu_alku" placeholder="Alku nro">
-            <input type="number" id="rappu_loppu" placeholder="Loppu nro">
-            <button class="btn" id="btnLisaRappu">Lisää rappu</button>
-        </div>
-
-        <!-- ✅ RAPPUJEN LISTA -->
-        <div class="section-title">Lisätyt raput</div>
-        <div id="rappuListaContainer"></div>
-
-        <!-- ✅ HUONEISTOJEN LISTA -->
-        <div class="section-title">Luodut huoneistot</div>
-        <div id="huoneistoLista"></div>
-
-        <div id="status"></div>
-    </div> <!-- ✅ SULJE perustiedotTab -->
-    <button class="btn" id="btnCreatePdf" style="margin-top:20px;">Luo PDF-raportti</button>
-        
-<!-- =========================================== -->
-<!--     HUONEISTOT-TABI                         -->
-<!-- =========================================== -->
-      
-<div class="content" id="kartoitusTab" style="display:none;">
-
-        <!-- ✅ NAVIGOINTI -->
-    <div class="apt-nav">
-        <button id="prevApt">⬅️</button>
-        <input type="text" id="currentAptInput" placeholder="A12">
-        <button id="nextApt">➡️</button>
-
-        
-        <button id="btnAddBathroom" class="btn" style="margin:10px 0;">
-            + Lisää kylpyhuone
+    <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="perustiedot" role="tab">
+            <span class="tab-num">01</span> Perustiedot
         </button>
+        <button class="tab" data-tab="huoneistot" role="tab">
+            <span class="tab-num">02</span> Huoneistot
+        </button>
+        <button class="tab" data-tab="raportti" role="tab">
+            <span class="tab-num">03</span> Raportti
+        </button>
+    </nav>
+</header>
 
-    
-        <div class="ei-tarkastettu-wrapper">
-            <label>
+<main class="container">
+
+<!-- =========================================================
+     01 PERUSTIEDOT
+========================================================== -->
+<section id="tab-perustiedot" class="tab-panel">
+
+    <div class="card">
+        <div class="card-head">
+            <h2>Kohde</h2>
+            <button class="btn btn-outline btn-sm" id="btnUusiKohde">+ Uusi kohde</button>
+        </div>
+        <label class="field">
+            <span class="label">Hae aiempi kohde</span>
+            <input type="search" id="kohde_haku" placeholder="Kirjoita kohteen nimi…" autocomplete="off">
+        </label>
+        <div id="kohdeHakulista" class="chip-list"></div>
+        <p class="hint" id="kohdeIdInfo"></p>
+    </div>
+
+    <div class="card">
+        <h2>Kohteen tiedot</h2>
+        <div class="grid">
+            <label class="field span-2"><span class="label">Kohteen nimi *</span>
+                <input type="text" id="kohde_nimi" placeholder="As Oy Esimerkki"></label>
+            <label class="field"><span class="label">Tarkastuspäivä *</span>
+                <input type="date" id="kohde_paiva"></label>
+            <label class="field"><span class="label">Tarkastaja</span>
+                <input type="text" id="kohde_tarkastaja" placeholder="Etunimi Sukunimi"></label>
+            <label class="field span-2"><span class="label">Osoite</span>
+                <input type="text" id="kohde_osoite" placeholder="Katuosoite"></label>
+            <label class="field"><span class="label">Postinumero</span>
+                <input type="text" id="kohde_postinumero" inputmode="numeric"></label>
+            <label class="field"><span class="label">Postitoimipaikka</span>
+                <input type="text" id="kohde_postitoimipaikka"></label>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Tilaajan tiedot</h2>
+        <div class="grid">
+            <label class="field"><span class="label">Etunimi</span>
+                <input type="text" id="tilaaja_etunimi"></label>
+            <label class="field"><span class="label">Sukunimi</span>
+                <input type="text" id="tilaaja_sukunimi"></label>
+            <label class="field span-2"><span class="label">Yritys</span>
+                <input type="text" id="tilaaja_yritys"></label>
+            <label class="field"><span class="label">Sähköposti</span>
+                <input type="email" id="tilaaja_email"></label>
+            <label class="field"><span class="label">Puhelin</span>
+                <input type="tel" id="tilaaja_puhelin"></label>
+            <label class="field span-2"><span class="label">Osoite</span>
+                <input type="text" id="tilaaja_osoite"></label>
+            <label class="field"><span class="label">Postinumero</span>
+                <input type="text" id="tilaaja_postinumero" inputmode="numeric"></label>
+            <label class="field"><span class="label">Postitoimipaikka</span>
+                <input type="text" id="tilaaja_postitoimipaikka"></label>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2>Kansikuva</h2>
+        <label class="dropzone" id="kansiDrop">
+            <input type="file" id="kansikuva" accept="image/*" hidden>
+            <img id="kansiPreview" alt="" hidden>
+            <span class="dropzone-text" id="kansiText">Valitse tai ota kuva rakennuksesta</span>
+        </label>
+    </div>
+
+    <div class="card">
+        <h2>Huoneistot</h2>
+        <p class="hint">Lisää huoneistot porras kerrallaan. Esimerkiksi porras A, numerot 1–12 → huoneistot A1…A12. Raportissa huoneistot ovat tässä järjestyksessä – portaita voi järjestää vetämällä.</p>
+        <div class="rappu-form">
+            <label class="field"><span class="label">Porras / talo</span>
+                <input type="text" id="rappu_nimi" placeholder="A"></label>
+            <label class="field"><span class="label">Alku nro</span>
+                <input type="number" id="rappu_alku" inputmode="numeric"></label>
+            <label class="field"><span class="label">Loppu nro</span>
+                <input type="number" id="rappu_loppu" inputmode="numeric"></label>
+            <button class="btn btn-primary" id="btnLisaRappu">Lisää</button>
+        </div>
+        <div id="rappuListaContainer" class="rappu-list"></div>
+        <div class="label" style="margin-top:18px">Huoneistot raportissa</div>
+        <div id="huoneistoLista" class="chip-list chip-list-static"></div>
+    </div>
+</section>
+
+<!-- =========================================================
+     02 HUONEISTOT
+========================================================== -->
+<section id="tab-huoneistot" class="tab-panel" hidden>
+
+    <div class="apt-nav">
+        <button class="btn btn-icon btn-outline" id="prevApt" aria-label="Edellinen">&#8592;</button>
+        <select id="aptSelect" aria-label="Valitse huoneisto"></select>
+        <button class="btn btn-icon btn-primary" id="nextApt" aria-label="Seuraava">&#8594;</button>
+        <span class="apt-counter" id="aptCounter"></span>
+    </div>
+
+    <div class="card tila-card">
+        <div class="tila-row">
+            <label class="switch">
                 <input type="checkbox" id="ei_tarkastettu">
-                Ei tarkastettu
+                <span class="switch-track"></span>
+                <span>Ei tarkastettu</span>
             </label>
-    
-            <!-- ✅ uusi tekstikenttä -->
-            <textarea
-                id="ei_tarkastettu_syy"
-                placeholder="Kirjoita syy miksi huoneistoa ei tarkastettu..."
-                style="display:none; margin-top:5px; width:200px;"
-            ></textarea>
-        </div>
-    </div>   
-    
-    <div class="form-wrapper">
-       
-    
-        <!-- ✅ HUONEISTOKUVAT -->
-    <div class="section-title">Huoneiston kuvat (1–2 kpl)</div>
-
-        <div class="img-wrapper">
-            <input type="file" id="kuva1" accept="image/*">
-            <br>
-            
-            <div class="img-preview-box">
-                <img id="preview1" 
-                    style="max-width:200px; display:none; margin-top:10px; border:1px solid #ccc; border-radius:4px;">
-                
-                <button class="img-delete" onclick="removeImage(1)">✕</button>
+            <div class="tila-actions">
+                <button class="btn btn-danger btn-sm" id="btnDelTila" hidden>Poista tämä kylpyhuone</button>
+                <button class="btn btn-outline btn-sm" id="btnAddTila" title="Huoneistossa on useampi kylpyhuone">+ Toinen kylpyhuone</button>
             </div>
         </div>
+        <label class="field syy-field" id="eiTarkastettuSyy" hidden><span class="label">Syy, miksi huoneistoa ei tarkastettu</span>
+            <div class="syy-row">
+                <textarea id="ei_tarkastettu_syy" rows="2" placeholder="Kirjoita syy tai valitse valmis vaihtoehto"></textarea>
+                <select id="syyValinta" aria-label="Valmis syy"><option value="">+ Valmis syy…</option></select>
+            </div></label>
+    </div>
 
-        <div class="img-wrapper" style="margin-top:15px;">
-            <input type="file" id="kuva2" accept="image/*">
-            <br>
-
-            <div class="img-preview-box">
-                <img id="preview2" 
-                    style="max-width:200px; display:none; margin-top:10px; border:1px solid #ccc; border-radius:4px;">
-
-                <button class="img-delete" onclick="removeImage(2)" title="Poista kuva">
-                    ✕
-                </button>
+    <div class="card">
+        <div class="card-head">
+            <h2>Valokuvat</h2>
+            <span class="hint" id="photoCount"></span>
+        </div>
+        <div class="photos">
+            <div class="photo-slot" data-index="1">
+                <label class="photo-drop">
+                    <input type="file" accept="image/*" hidden>
+                    <img alt="" hidden>
+                    <span class="photo-text">Kuva 1</span>
+                </label>
+                <button type="button" class="photo-delete" aria-label="Poista kuva">&#10005;</button>
+            </div>
+            <div class="photo-slot" data-index="2">
+                <label class="photo-drop">
+                    <input type="file" accept="image/*" hidden>
+                    <img alt="" hidden>
+                    <span class="photo-text">Kuva 2</span>
+                </label>
+                <button type="button" class="photo-delete" aria-label="Poista kuva">&#10005;</button>
             </div>
         </div>
+    </div>
 
-    <h3>PINTARAKENTEIDEN MATERIAALIT</h3>
-    <!-- ==================== -->
-    <!-- IKÄ -->
-    <!-- ==================== -->    
-    <h3>ARVIOITU PINTARAKENTEIDEN IKÄ</h3>
+    <div id="huoneistoForm">
 
-    <div class="option-row" id="pintarakenteiden_ika">
-    
-      <label>
-        <input type="radio" name="pintarakenteiden_ika" value="0–5 vuotta">
-        0–5 vuotta
-      </label>
-    
-      <label>
-        <input type="radio" name="pintarakenteiden_ika" value="5–10 vuotta">
-        5–10 vuotta
-      </label>
-    
-      <label>
-        <input type="radio" name="pintarakenteiden_ika" value="10–20 vuotta">
-        10–20 vuotta
-      </label>
-    
-      <label>
-        <input type="radio" name="pintarakenteiden_ika" value="20–30 vuotta">
-        20–30 vuotta
-      </label>
-
-            <label>
-        <input type="radio" name="pintarakenteiden_ika" value="yli 30 vuotta">
-        yli 30 vuotta
-      </label>
-    
-    </div>
-    <!-- ==================== -->
-    <!-- LATTIA -->
-    <!-- ==================== -->
-    <h3>LATTIAN PINTAMATERIAALI</h3>
-    <div class="option-row" id="materiaalit_lattia">
-      <label>
-        <input type="radio" name="materiaalit_lattia_valinta" value="Laatta"
-               onchange="toggleMuu('materiaalit_lattia')"> Laatta
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_lattia_valinta" value="Muovimatto"
-               onchange="toggleMuu('materiaalit_lattia')"> Muovimatto
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_lattia_valinta" value="Epoksi"
-               onchange="toggleMuu('materiaalit_lattia')"> Epoksi
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_lattia_valinta" value="Muu"
-               onchange="toggleMuu('materiaalit_lattia')"> Muu
-      </label>
-    </div>
-    
-    <input
-      type="text"
-      id="materiaalit_lattia_muu"
-      name="materiaalit_lattia_muu"
-      placeholder="Mikä muu lattiapäällyste?"
-      style="display:none; margin-top:5px;"
-    >
-    
-    <!-- ==================== -->
-    <!-- SEINÄT -->
-    <!-- ==================== -->
-    <h3>SEINIEN PINTAMATERIAALI</h3>
-    <div class="option-row" id="materiaalit_seinat">
-      <label>
-        <input type="radio" name="materiaalit_seinat_valinta" value="Laatta"
-               onchange="toggleMuu('materiaalit_seinat')"> Laatta
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_seinat_valinta" value="Muovitapetti"
-               onchange="toggleMuu('materiaalit_seinat')"> Muovitapetti
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_seinat_valinta" value="Maali"
-               onchange="toggleMuu('materiaalit_seinat')"> Maali
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_seinat_valinta" value="Pelti"
-               onchange="toggleMuu('materiaalit_seinat')"> Pelti
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_seinat_valinta" value="Muu"
-               onchange="toggleMuu('materiaalit_seinat')"> Muu
-      </label>
-    </div>
-    
-    <input
-      type="text"
-      id="materiaalit_seinat_muu"
-      name="materiaalit_seinat_muu"
-      placeholder="Mikä muu seinäpäällyste?"
-      style="display:none; margin-top:5px;"
-    >
-    
-    <!-- ==================== -->
-    <!-- KATTO -->
-    <!-- ==================== -->
-    <h3>KATON PINTAMATERIAALI</h3>
-    <div class="option-row" id="materiaalit_katto">
-      <label>
-        <input type="radio" name="materiaalit_katto_valinta" value="Betoni"
-               onchange="toggleMuu('materiaalit_katto')"> Betoni
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_katto_valinta" value="Kipsilevy"
-               onchange="toggleMuu('materiaalit_katto')"> Kipsilevy
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_katto_valinta" value="Paneeli"
-               onchange="toggleMuu('materiaalit_katto')"> Paneeli
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_katto_valinta" value="Pelti"
-               onchange="toggleMuu('materiaalit_katto')"> Pelti
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_katto_valinta" value="Maali"
-               onchange="toggleMuu('materiaalit_katto')"> Maali
-      </label>
-    
-      <label>
-        <input type="radio" name="materiaalit_katto_valinta" value="Muu"
-               onchange="toggleMuu('materiaalit_katto')"> Muu
-      </label>
-    </div>
-    
-    <input
-      type="text"
-      id="materiaalit_katto_muu"
-      name="materiaalit_katto_muu"
-      placeholder="Mikä muu kattopinta?"
-      style="display:none; margin-top:5px;"
-    >
-    
-    <!-- ==================== -->
-    <!-- VESIPUTKET -->
-    <!-- ==================== -->
-    <h3>VESIPUTKET</h3>
-    <div class="option-row">
-      <label>
-        <input type="checkbox" name="materiaalit_vesiputket" value="Uppoasennuksena">
-        Uppoasennuksena
-      </label>
-    
-      <label>
-        <input type="checkbox" name="materiaalit_vesiputket" value="Pintavetoina">
-        Pintavetoina
-      </label>
-    
-      <label>
-        <input type="checkbox" name="materiaalit_vesiputket" value="Kupari">
-        Kupari
-      </label>
-    
-      <label>
-        <input type="checkbox" name="materiaalit_vesiputket" value="Muovi">
-        Muovi
-      </label>
-    </div>
-    
-    <!-- ==================== -->
-    <!-- LÄMPÖPUTKET -->
-    <!-- ==================== -->
-    <h3>LÄMPÖPUTKET</h3>
-    <div class="option-row">
-      <label>
-        <input type="checkbox" name="materiaalit_lampoputket" value="Uppoasennuksena">
-        Uppoasennuksena
-      </label>
-    
-      <label>
-        <input type="checkbox" name="materiaalit_lampoputket" value="Pintavetoina">
-        Pintavetoina
-      </label>
-    
-      <label>
-        <input type="checkbox" name="materiaalit_lampoputket" value="Teräs">
-        Teräs
-      </label>
-    
-      <label>
-        <input type="checkbox" name="materiaalit_lampoputket" value="Kupari">
-        Kupari
-      </label>
-    </div>
-    
-    <br>
-    
-    <!-- ✅ Dynaaminen kartoituslomake -->
-    <div id="dynaamiset_osiot"></div>
-    
-    <div id="status_kartoitus"></div>
-       
-            
-    <h3>MÄRKÄTILAN ARVIOITU JÄLJELLÄ OLEVA KÄYTTÖIKÄ</h3>
-    
-    <div class="option-row" id="kayttoika_jaljella">
-    
-      <label>
-        <input type="radio" name="kayttoika_jaljella" value="&gt; 10 vuotta">
-        &gt; 10 vuotta
-      </label>
-    
-      <label>
-        <input type="radio" name="kayttoika_jaljella" value="5–10 vuotta">
-        5–10 vuotta
-      </label>
-    
-      <label>
-        <input type="radio" name="kayttoika_jaljella" value="2–5 vuotta">
-        2–5 vuotta
-      </label>
-    
-      <label>
-        <input type="radio" name="kayttoika_jaljella" value="&lt; 2 vuotta">
-        &lt; 2 vuotta
-      </label>
-
-            <label>
-        <input type="radio" name="kayttoika_jaljella" value="saneerattava">
-        saneerattava
-      </label>
-
-            <label>
-        <input type="radio" name="kayttoika_jaljella" value="saneerattava välittömästi">
-        saneerattava välittömästi
-      </label>
-    
-    </div>
-    </br>    
-    <h3>MÄRKÄTILAN KOKONAISKUNTOLUOKKA</h3>
-    
-    <div id="kokonaiskunto">
-        <label><input type="radio" name="kokonaiskunto" value="1"> 1</label>
-        <label><input type="radio" name="kokonaiskunto" value="2"> 2</label>
-        <label><input type="radio" name="kokonaiskunto" value="3"> 3</label>
-        <label><input type="radio" name="kokonaiskunto" value="4"> 4</label>
-    </div>
-    
-    
-    <label for="muukommentti">Muut havainnot:</label>
-    <textarea id="muukommentti" name="muukommentti" rows="4" cols="50" placeholder="Kirjoita muut mahdolliset havainnot tähän..."></textarea>
-    
-</div> <!-- form-wrapper -->
-
-</div>
-<div id="pdfOverlay" class="pdf-overlay" style="display:none;">
-    <div class="pdf-overlay-content">
-        <div class="pdf-spinner"></div>
-        <div class="pdf-text">
-            Raporttia luodaan…<br>
-            Tämä voi kestää hetken huoneistojen määrästä riippuen.
+        <div class="card">
+            <div class="card-head">
+                <h2>Pintarakenteet ja putket</h2>
+                <button class="btn btn-outline btn-sm" id="btnKopioiMat" title="Kopioi materiaalit ja putket edellisestä huoneistosta">Kopioi edellisestä</button>
+            </div>
+            <div id="materiaalit" class="opt-groups"></div>
         </div>
+
+        <div class="card">
+            <div class="card-head">
+                <h2>Tarkastuskohteet</h2>
+                <button class="btn btn-outline btn-sm" id="btnAvaaKaikki">Avaa kaikki</button>
+            </div>
+            <p class="hint">Valitse kuntoluokka ja lisää havainnot ja toimenpiteet valmiista lauseista tai kirjoita itse. Tyhjä kohde tulostuu muodossa ”Ei havaittu puutteita”. Erillis-WC, sauna ja keittiö tulostuvat vain, jos niille on valittu kuntoluokka.</p>
+            <div id="osiot" class="accordion"></div>
+        </div>
+
+        <div class="card">
+            <h2>Kokonaisarvio</h2>
+            <div class="opt-groups" id="kokonaisarvio"></div>
+            <label class="field" style="margin-top:16px"><span class="label">Muut havainnot</span>
+                <textarea id="muukommentti" rows="3" placeholder="Tyhjä kenttä jää pois raportista."></textarea></label>
+        </div>
+    </div>
+
+    <div class="bottom-nav">
+        <button class="btn btn-outline" id="prevApt2">&#8592; Edellinen</button>
+        <button class="btn btn-primary" id="nextApt2">Seuraava &#8594;</button>
+    </div>
+</section>
+
+<!-- =========================================================
+     03 RAPORTTI
+========================================================== -->
+<section id="tab-raportti" class="tab-panel" hidden>
+
+    <div class="card">
+        <div class="card-head">
+            <h2>Tilanne</h2>
+            <button class="btn btn-outline btn-sm" id="btnPaivitaTilanne">Päivitä</button>
+        </div>
+        <div id="jakauma" class="jakauma"></div>
+        <div id="tilanne" class="status-table"></div>
+    </div>
+
+    <div class="card card-cta">
+        <div>
+            <h2>PDF-raportti</h2>
+            <p class="hint">Raportti kootaan tallennetuista tiedoista ja avautuu uuteen välilehteen.</p>
+        </div>
+        <button class="btn btn-primary btn-lg" id="btnCreatePdf">Luo PDF-raportti &#8594;</button>
+    </div>
+</section>
+
+</main>
+
+<div id="toast" class="toast" hidden></div>
+
+<div id="pdfOverlay" class="overlay" hidden>
+    <div class="overlay-box">
+        <div class="spinner"></div>
+        <p>Raporttia luodaan…<br><span class="hint">Tämä voi kestää hetken huoneistojen määrästä riippuen.</span></p>
     </div>
 </div>
 
-
-    <!-- ========================================================= -->
-    <!--                   App.js sisällytys                       -->
-    <!-- ========================================================= -->
-    
-        <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
-
-        <script src="app.js"></script>
-      <!-- Ei voitu tarkastaa -->
-      
-      
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

@@ -1,171 +1,843 @@
-body {
-    font-family: Arial, sans-serif;
-    padding: 20px;
-    background: #fafafa;
+/* ==========================================================
+   RAKMENTOR – BRAND BOOK 2026
+========================================================== */
+:root {
+    --glacier: #C3D9E8;
+    --glacier-lighter: #CFE1ED;
+    --glacier-soft: #EAF2F8;
+    --charcoal: #3B404C;
+    --charcoal-darker: #383C47;
+    --stone: #D0CFC4;
+    --stone-lighter: #D9D9D0;
+    --gray: #F5F5F5;
+    --white: #FFFFFF;
+    --text: #181818;
+    --muted: #6B7080;
+    --success: #148235;
+    --error: #C94C0E;
+    --link: #497798;
+    --accent-warm: #E7D0B8;
+
+    --radius: 14px;
+    --radius-sm: 10px;
+    --font: "Atkinson Hyperlegible", "Atkinson Hyperlegible Next", Arial, sans-serif;
+    --mono: "Atkinson Hyperlegible Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    margin: 0;
+    background: var(--gray);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
 }
 
 h2 {
-    margin-top: 0;
+    font-weight: 400;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+    margin: 0 0 14px;
+    color: var(--charcoal);
 }
 
-h3 {
-    background: #e6e6e6;
-    padding: 8px;
-    border-radius: 4px;
-    margin-top: 20px;
+[hidden] { display: none !important; }
+
+/* ==========================================================
+   YLÄPALKKI + TABIT
+========================================================== */
+.topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    background: var(--white);
+    border-bottom: 1px solid var(--stone-lighter);
 }
 
-label {
-    display: block;
-    margin-top: 10px;
-    font-weight: bold;
-}
-
-input[type="text"],
-input[type="number"],
-input[type="date"],
-select,
-textarea {
-    width: 100%;
-    padding: 8px;
-    margin-top: 5px;
-    box-sizing: border-box;
-}
-
-input[type="radio"],
-input[type="checkbox"] {
-    width: auto;
-    margin-right: 5px;
-}
-
-button {
-    background: #0078d4;
-    color: white;
-    border: none;
-    border-radius: 4px;
-    cursor: pointer;
-}
-
-button:hover {
-    background: #005fa3;
-}
-
-textarea {
-    resize: vertical;
-}
-
-.option-row {
+.topbar-inner {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 12px 20px;
     display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.brand-logo { height: 24px; width: auto; }
+.brand-app {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding-left: 14px;
+    border-left: 1px solid var(--stone);
+    white-space: nowrap;
+}
+
+.save-status {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--gray);
+    color: var(--muted);
+    white-space: nowrap;
+}
+.save-status::before {
+    content: "";
+    display: inline-block;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    margin-right: 7px;
+    vertical-align: 1px;
+    background: var(--stone);
+}
+.save-status[data-state="saving"]::before { background: var(--link); }
+.save-status[data-state="saved"]::before { background: var(--success); }
+.save-status[data-state="offline"]::before,
+.save-status[data-state="error"]::before { background: var(--error); }
+
+.tabs {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 0 20px;
+    display: flex;
+    gap: 4px;
+}
+
+.tab {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    padding: 12px 14px 13px;
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+}
+.tab-num { opacity: 0.6; margin-right: 4px; }
+.tab:hover { color: var(--charcoal); }
+.tab.active {
+    color: var(--charcoal);
+    border-bottom-color: var(--glacier);
+    font-weight: 500;
+}
+
+/* ==========================================================
+   SISÄLTÖ
+========================================================== */
+.container {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 20px 20px 120px;
+}
+
+.card {
+    background: var(--white);
+    border: 1px solid #E7E7E1;
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    margin-bottom: 16px;
+}
+
+.card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+.card-head h2 { margin: 0; }
+
+.card-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     flex-wrap: wrap;
+    padding: 14px 22px;
+}
+
+.card-cta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     gap: 16px;
-    margin-top: 8px;
+    flex-wrap: wrap;
+    background: var(--glacier-soft);
+    border-color: var(--glacier);
+}
+.card-cta h2 { margin-bottom: 4px; }
+.card-cta .hint { margin: 0; }
+
+.hint {
+    color: var(--muted);
+    font-size: 14px;
+    margin: 0 0 12px;
+}
+
+.label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
     margin-bottom: 6px;
 }
 
-
-.option-row label {
-    display: flex;
-    align-items: center;
-    gap: 5px;
+.badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    background: var(--gray);
+    color: var(--muted);
+    padding: 3px 8px;
+    border-radius: 999px;
+    vertical-align: 4px;
+    margin-left: 6px;
 }
 
-.form-disabled {
-    opacity: 0.4;
+/* ==========================================================
+   LOMAKKEET
+========================================================== */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 16px;
+}
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.span-2 { grid-column: span 2; }
+
+.field { display: block; margin-bottom: 0; }
+.field + .field { margin-top: 14px; }
+.grid .field + .field { margin-top: 0; }
+
+input[type="text"],
+input[type="email"],
+input[type="tel"],
+input[type="date"],
+input[type="number"],
+input[type="search"],
+select,
+textarea {
+    width: 100%;
+    font-family: var(--font);
+    font-size: 16px;
+    color: var(--text);
+    background: var(--white);
+    border: 1px solid var(--stone);
+    border-radius: var(--radius-sm);
+    padding: 11px 13px;
+    transition: border-color .15s, box-shadow .15s;
 }
 
-.ei-tarkastettu-wrapper {
-    margin-left: auto; /* vie oikealle */
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
+textarea { resize: vertical; min-height: 64px; line-height: 1.45; }
+
+input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--charcoal);
+    box-shadow: 0 0 0 3px var(--glacier-lighter);
 }
 
-.form-disabled input,
-.form-disabled select,
-.form-disabled textarea {
-    pointer-events: none;
+select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%233B404C' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 36px;
 }
 
-.option-row label {
+/* ==========================================================
+   PAINIKKEET
+========================================================== */
+.btn {
+    appearance: none;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    padding: 11px 18px;
+    font-family: var(--mono);
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    color: var(--charcoal);
+    background: var(--white);
+    transition: background .15s, border-color .15s, transform .05s;
     white-space: nowrap;
 }
-.pdf-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(255, 255, 255, 0.92);
-    z-index: 9999;
+.btn:active { transform: translateY(1px); }
+.btn:disabled { opacity: .5; cursor: default; }
+
+.btn-primary { background: var(--glacier); }
+.btn-primary:hover { background: #B3CEE0; }
+
+.btn-outline { border-color: var(--stone); }
+.btn-outline:hover { border-color: var(--charcoal); }
+
+.btn-dark { background: var(--charcoal); color: var(--white); }
+
+.btn-sm { padding: 7px 12px; font-size: 11.5px; }
+.btn-lg { padding: 15px 24px; font-size: 14px; }
+.btn-icon { padding: 10px 16px; font-size: 18px; line-height: 1; }
+
+.btn-danger { color: var(--error); border-color: #EBC9B8; background: var(--white); }
+
+/* ==========================================================
+   KOHDEHAKU + CHIPIT
+========================================================== */
+.chip-list {
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+    max-height: 190px;
+    overflow-y: auto;
 }
+.chip {
+    font-family: var(--font);
+    font-size: 14px;
+    border: 1px solid var(--stone);
+    background: var(--white);
+    border-radius: 999px;
+    padding: 6px 13px;
+    cursor: pointer;
+    color: var(--charcoal);
+}
+.chip:hover { border-color: var(--charcoal); background: var(--glacier-soft); }
+.chip-list-static .chip {
+    cursor: default;
+    background: var(--gray);
+    border-color: transparent;
+    font-family: var(--mono);
+    font-size: 12.5px;
+}
+.chip-list-static { max-height: none; }
 
-.pdf-overlay-content {
-    text-align: center;
-    color: #3B404C;
-    font-family: Arial, sans-serif;
+/* ==========================================================
+   RAPUT
+========================================================== */
+.rappu-form {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 1fr auto;
+    gap: 12px;
+    align-items: end;
 }
-
-.pdf-spinner {
-    width: 48px;
-    height: 48px;
-    border: 4px solid #C3D9E8;
-    border-top-color: #2c6bed;
-    border-radius: 50%;
-    animation: spin 0.9s linear infinite;
-    margin: 0 auto 20px auto;
-}
-
-@keyframes spin {
-    to { transform: rotate(360deg); }
-}
-
-.pdf-text {
-    font-size: 16px;
-    line-height: 1.4;
-}
+.rappu-list { margin-top: 14px; }
 .rappu-row {
     display: flex;
     align-items: center;
     gap: 10px;
-    transition: all 0.2s ease;
+    padding: 10px 12px;
+    background: var(--gray);
+    border-radius: var(--radius-sm);
+    margin-bottom: 8px;
 }
+.rappu-row .drag-handle { cursor: grab; color: var(--muted); padding: 0 4px; user-select: none; }
+.rappu-row .rappu-name { flex: 1; }
+.rappu-row .rappu-name small { color: var(--muted); margin-left: 6px; }
 
-.drag-handle {
-    cursor: grab;
-    font-size: 18px;
-    padding: 5px;
-    touch-action: none; /* 👈 tärkeä mobiilille */
-}
-
-.drag-handle:active {
-    cursor: grabbing;
-}
-
-.rappu-row:hover {
-    background: #e0e0e0;
-    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-}
-
-.img-preview-box {
+/* ==========================================================
+   KANSIKUVA + PARVEKEKUVAT
+========================================================== */
+.dropzone, .photo-drop {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 160px;
+    border: 1.5px dashed var(--stone);
+    border-radius: var(--radius);
+    background: var(--gray);
+    cursor: pointer;
+    overflow: hidden;
     position: relative;
-    display: inline-block;
+    text-align: center;
+}
+.dropzone:hover, .photo-drop:hover { border-color: var(--charcoal); background: var(--glacier-soft); }
+.dropzone img, .photo-drop img {
+    width: 100%;
+    height: 100%;
+    max-height: 320px;
+    object-fit: cover;
+    display: block;
+}
+.dropzone-text, .photo-text {
+    color: var(--muted);
+    font-size: 14px;
+    padding: 16px;
+}
+.dropzone-text::before, .photo-text::before {
+    content: "";
+    display: block;
+    width: 32px; height: 32px;
+    margin: 0 auto 8px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B7080' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8h3l2-3h6l2 3h3v11H4z'/%3E%3Ccircle cx='12' cy='13' r='3.5'/%3E%3C/svg%3E") center/contain no-repeat;
 }
 
-.img-delete {
+.photos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+.photo-slot { position: relative; }
+.photo-drop { height: 210px; }
+.photo-drop img { max-height: none; }
+.photo-delete {
     position: absolute;
-    top: 5px;
-    right: 5px;
-    background: red;
-    color: white;
-    border: none;
+    top: 8px; right: 8px;
+    width: 32px; height: 32px;
     border-radius: 50%;
-    width: 22px;
-    height: 22px;
+    border: 0;
+    background: rgba(59, 64, 76, .85);
+    color: var(--white);
     cursor: pointer;
     font-size: 14px;
-    display: none;
+}
+.photo-slot.uploading .photo-drop::after {
+    content: "Tallennetaan…";
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    background: rgba(255,255,255,.9);
 }
 
-.img-preview-box:hover .img-delete {
-    display: block;
+/* ==========================================================
+   PARVEKENAVIGAATIO
+========================================================== */
+.apt-nav {
+    position: sticky;
+    top: 104px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: var(--gray);
+    padding: 8px 0 12px;
+}
+.apt-nav select {
+    max-width: 240px;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--charcoal);
+}
+.apt-counter {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-left: auto;
+    white-space: nowrap;
+}
+
+.bottom-nav {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+}
+
+.form-disabled { opacity: .35; pointer-events: none; }
+
+/* Kytkin */
+.switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 15px;
+}
+.switch input { display: none; }
+.switch-track {
+    width: 42px; height: 24px;
+    border-radius: 999px;
+    background: var(--stone);
+    position: relative;
+    transition: background .15s;
+}
+.switch-track::after {
+    content: "";
+    position: absolute;
+    top: 3px; left: 3px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--white);
+    transition: left .15s;
+}
+.switch input:checked + .switch-track { background: var(--error); }
+.switch input:checked + .switch-track::after { left: 21px; }
+
+/* ==========================================================
+   TARKASTUSKOHTEET (ACCORDION)
+========================================================== */
+.accordion { border-top: 1px solid #ECECE6; }
+.acc-item { border-bottom: 1px solid #ECECE6; }
+.acc-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 4px;
+    background: none;
+    border: 0;
+    cursor: pointer;
+    text-align: left;
+    font-family: var(--font);
+    font-size: 16px;
+    color: var(--text);
+}
+.acc-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    width: 22px;
+    flex: none;
+}
+.acc-title { flex: 1; }
+.acc-chevron {
+    width: 16px; height: 16px;
+    flex: none;
+    transition: transform .15s;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233B404C' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+.acc-item.open .acc-chevron { transform: rotate(180deg); }
+.acc-body { display: none; padding: 0 4px 18px 38px; }
+.acc-item.open .acc-body { display: block; }
+
+.pill {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--gray);
+    color: var(--muted);
+    flex: none;
+}
+.pill.has { background: #F6E2D6; color: var(--error); }
+.pill.ok { background: #E3F1E7; color: var(--success); }
+
+.phrase-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.phrase-row select { color: var(--muted); font-size: 15px; }
+
+/* ==========================================================
+   RAPORTTI
+========================================================== */
+.status-table { display: grid; gap: 6px; }
+.status-row {
+    display: grid;
+    grid-template-columns: 90px 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--gray);
+    font-size: 15px;
+    cursor: pointer;
+}
+.status-row:hover { background: var(--glacier-soft); }
+.status-row b { font-family: var(--mono); font-weight: 500; }
+.status-row .muted { color: var(--muted); font-size: 14px; }
+
+.details summary {
+    list-style: none;
+    cursor: pointer;
+}
+.details summary::-webkit-details-marker { display: none; }
+.details summary h2 { margin: 0; }
+.details[open] summary { margin-bottom: 14px; }
+
+.rakenne-table { margin: 16px 0; }
+.rt-head, .rt-row {
+    display: grid;
+    grid-template-columns: 150px 1fr 1fr;
+    gap: 10px;
+    align-items: start;
+}
+.rt-head {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 0 0 8px;
+}
+.rt-row { margin-bottom: 10px; }
+.rt-label { padding-top: 11px; font-size: 15px; }
+
+/* ==========================================================
+   TOAST + OVERLAY
+========================================================== */
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    background: var(--charcoal);
+    color: var(--white);
+    padding: 12px 18px;
+    border-radius: var(--radius-sm);
+    font-size: 15px;
+    z-index: 200;
+    box-shadow: 0 8px 24px rgba(0,0,0,.18);
+    max-width: calc(100% - 32px);
+}
+.toast.error { background: var(--error); }
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(245,245,245,.92);
+    z-index: 300;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.overlay-box { text-align: center; color: var(--charcoal); }
+.spinner {
+    width: 44px; height: 44px;
+    margin: 0 auto 18px;
+    border: 4px solid var(--glacier);
+    border-top-color: var(--charcoal);
+    border-radius: 50%;
+    animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ==========================================================
+   MOBIILI
+========================================================== */
+@media (max-width: 720px) {
+    .container { padding: 14px 12px 110px; }
+    .card { padding: 16px; border-radius: 12px; }
+    .topbar-inner { padding: 10px 14px; }
+    .brand-app { display: none; }
+    .tabs { padding: 0 8px; overflow-x: auto; }
+    .tab { padding: 11px 10px 12px; font-size: 12px; }
+    .grid, .grid-3 { grid-template-columns: 1fr 1fr; }
+    .span-2 { grid-column: span 2; }
+    .rappu-form { grid-template-columns: 1fr 1fr; }
+    .rappu-form .field:first-child { grid-column: span 2; }
+    .rappu-form .btn { grid-column: span 2; }
+    .photos { grid-template-columns: 1fr; }
+    .apt-nav { top: 96px; gap: 8px; }
+    .apt-nav select { max-width: none; flex: 1; font-size: 17px; }
+    .apt-counter { display: none; }
+    .acc-body { padding-left: 4px; }
+    .rt-head { display: none; }
+    .rt-row { grid-template-columns: 1fr; }
+    .rt-row textarea:nth-of-type(1)::placeholder { color: var(--muted); }
+    .btn-lg { width: 100%; }
+}
+
+/* ==========================================================
+   v9: KUVAT, KUVATEKSTIT, VALINTARUUTU, TEKSTIPANKKI
+========================================================== */
+.photo-slot { display: flex; flex-direction: column; gap: 8px; }
+.photo-caption {
+    font-size: 15px !important;
+    padding: 9px 12px !important;
+}
+.btn-add-photo { margin-top: 14px; }
+
+.check-field {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    user-select: none;
+    align-self: end;
+    padding: 11px 0;
+    font-size: 15px;
+}
+.check-field input { display: none; }
+.check-box {
+    width: 22px; height: 22px;
+    border: 1.5px solid var(--stone);
+    border-radius: 6px;
+    background: var(--white);
+    position: relative;
+    flex: none;
+}
+.check-field input:checked + .check-box {
+    background: var(--charcoal);
+    border-color: var(--charcoal);
+}
+.check-field input:checked + .check-box::after {
+    content: "";
+    position: absolute;
+    left: 7px; top: 3px;
+    width: 5px; height: 10px;
+    border: solid var(--white);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.field.is-disabled { opacity: .4; }
+
+.pankki-row { margin-bottom: 10px; }
+.pankki-manage {
+    margin-top: 16px;
+    border-top: 1px solid #ECECE6;
+    padding-top: 12px;
+}
+.pankki-manage summary {
+    cursor: pointer;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--muted);
+    padding: 6px 0;
+}
+.pankki-manage[open] summary { margin-bottom: 10px; }
+.pankki-lista { display: grid; gap: 8px; margin-bottom: 14px; }
+.pankki-item {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    background: var(--gray);
+    border-radius: var(--radius-sm);
+    padding: 10px 12px;
+    font-size: 14.5px;
+}
+.pankki-item p { margin: 0; flex: 1; white-space: pre-wrap; }
+.pankki-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 10px; flex-wrap: wrap; }
+
+/* ==========================================================
+   v10: TILA, KAIDETYYPPI, RAKENNETYYPIT, RISKIT
+========================================================== */
+.tila-card { padding-top: 14px; padding-bottom: 14px; }
+.tila-row { display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap; }
+.tila-row .check-field { padding: 6px 0; font-size: 14.5px; }
+.tila-add { margin-left: auto; }
+.syy-field { margin-top: 14px; }
+.syy-row { display: grid; grid-template-columns: 1fr 230px; gap: 10px; align-items: start; }
+
+.seg { display: inline-flex; border: 1px solid var(--stone); border-radius: 999px; padding: 4px; background: var(--white); gap: 2px; }
+.seg-wide { display: flex; }
+.seg-wide .seg-btn { flex: 1; }
+.seg-btn {
+    border: 0; background: transparent; padding: 11px 16px; border-radius: 999px;
+    font: inherit; font-size: 15px; cursor: pointer; color: var(--muted);
+}
+.seg-btn.on { background: var(--charcoal); color: var(--white); }
+.kaidetyyppi-card #kaidetyyppiMuuField { margin-top: 14px; }
+
+.rt-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.rt-actions select { flex: 1; min-width: 200px; }
+#rtInfo b { color: var(--text); }
+#rtInfo .rt-diff { color: var(--error); }
+.rt-preview { margin: 6px 0 18px; }
+.rt-preview .status-row { cursor: default; grid-template-columns: 160px 160px 1fr; }
+
+.riski-box {
+    margin-top: 16px; padding: 12px 16px; border-radius: var(--radius-sm, 10px);
+    background: #F6E2D6; color: var(--text); font-size: 14px;
+}
+.riski-box b { display: block; margin-bottom: 4px; color: var(--error); }
+.riski-box ul { margin: 0; padding-left: 18px; }
+.riski-box small { display: block; margin-top: 6px; color: var(--muted); }
+
+[data-tyyppi][hidden] { display: none !important; }
+.span-3 { grid-column: 1 / -1; }
+
+@media (max-width: 720px) {
+    .tila-add { margin-left: 0; width: 100%; }
+    .syy-row { grid-template-columns: 1fr; }
+    .seg-btn { padding: 10px 8px; font-size: 14px; }
+    .rt-preview .status-row { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================
+   MASSAKOSTIS v8: VALINTAPAINIKKEET, KUNTOLUOKAT, KUVAT
+========================================================== */
+.env-badge {
+    font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
+    background: var(--accent-warm); color: var(--charcoal);
+    padding: 3px 8px; border-radius: 999px;
+}
+.chip.on { background: var(--glacier-soft); border-color: var(--charcoal); }
+
+.opt-groups { display: grid; gap: 18px; }
+.opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.opt {
+    appearance: none;
+    font-family: var(--font);
+    font-size: 15px;
+    border: 1px solid var(--stone);
+    background: var(--white);
+    color: var(--charcoal);
+    border-radius: 999px;
+    padding: 9px 15px;
+    cursor: pointer;
+    min-height: 42px;
+    transition: background .12s, border-color .12s;
+}
+.opt:hover { border-color: var(--charcoal); }
+.opt.on { background: var(--charcoal); border-color: var(--charcoal); color: var(--white); }
+.opt-muu { margin-top: 10px; }
+
+/* Kuntoluokat: samat värit kuin raportin kuntoluokkajakaumassa */
+.opt-kl { min-width: 54px; font-family: var(--mono); font-weight: 500; font-size: 16px; }
+.opt-kl.on.kl-4, .kl-bg-4 { background: #2ecc71; border-color: #27b463; color: #10391f; }
+.opt-kl.on.kl-3, .kl-bg-3 { background: #f1c40f; border-color: #d9b00d; color: #4a3c00; }
+.opt-kl.on.kl-2, .kl-bg-2 { background: #e67e22; border-color: #cf711e; color: #fff; }
+.opt-kl.on.kl-1, .kl-bg-1 { background: #e74c3c; border-color: #cf4436; color: #fff; }
+.pill.kl-4 { background: #DDF5E7; color: #146b38; }
+.pill.kl-3 { background: #FBF0C4; color: #6e5800; }
+.pill.kl-2 { background: #FBE3CF; color: #9a4b07; }
+.pill.kl-1 { background: #F9D9D5; color: #a1281b; }
+.kl-hint { margin: 8px 0 0; min-height: 1em; }
+
+/* Tarkastuskohteet */
+.acc-title .badge { margin-left: 8px; }
+.pill-huomio { background: #F6E2D6; color: var(--error); }
+.pill-teksti { background: var(--glacier-soft); color: var(--link); }
+.acc-body .kl-row { margin-bottom: 12px; }
+.acc-body .check-field { padding: 4px 0 14px; }
+.phrase-row textarea { min-height: 80px; }
+#huoneistoForm.loading { opacity: .5; pointer-events: none; }
+
+.tila-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Kaksi kuvaa rinnakkain kuten raportissa */
+.photo-drop { aspect-ratio: 4 / 3; height: auto; min-height: 0; background: var(--white); }
+.photo-drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--gray); }
+.photo-slot[data-uploaded="0"] .photo-delete { display: none; }
+.photo-slot .photo-delete { z-index: 2; }
+
+/* Raportti-tabi */
+.jakauma { display: grid; gap: 8px; margin-bottom: 16px; }
+.jakauma-row { display: grid; grid-template-columns: 64px 1fr 36px; align-items: center; gap: 12px; }
+.jakauma-row b { font-family: var(--mono); font-weight: 500; text-align: right; }
+.jakauma-bar { height: 10px; background: var(--gray); border-radius: 999px; overflow: hidden; display: block; }
+.jakauma-bar span { display: block; height: 100%; border-radius: 999px; }
+.jakauma .hint { margin: 6px 0 0; }
+
+@media (max-width: 720px) {
+    .tila-actions { margin-left: 0; width: 100%; }
+    .tila-actions .btn { flex: 1; }
+    .photos { grid-template-columns: 1fr 1fr; gap: 8px; }
+    .opt { font-size: 14.5px; padding: 8px 12px; }
 }
