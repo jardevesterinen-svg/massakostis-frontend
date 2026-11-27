@@ -12,4 +12,6 @@ R2: `kohteet/{kohde}/metadata.json`, `kohteet/{kohde}/huoneistot/{slug}/data.jso
 Huoneiston avaimet: `kuntoluokka__{osio}`, `{osio}_huomio`, `{osio}_havainnot_textarea`, `{osio}_toimenpiteet_textarea`,
 `materiaalit_*`, `pintarakenteiden_ika`, `kayttoika_jaljella`, `kokonaiskunto`, `ei_tarkastettu(_syy)`, `muukommentti`.
 
+Piirtotyökalu (`piirto.js`): `kuvaN.jpg` = raportin kuva merkintöineen, `kuvaN_orig.jpg` = alkuperäinen, data-avain `kuvaN_merkinnat` = muokattavat merkinnät.
+
 Valmiit lauseet: `lauseet.json`. Tarkastuskohteet ja materiaalivaihtoehdot: `app.js`:n `OSIOT` / `MATERIAALIT`.

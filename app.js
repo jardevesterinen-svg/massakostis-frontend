@@ -759,6 +759,7 @@ function bindHuoneisto() {
     $$(".photo-slot").forEach(slot => {
         $("input[type=file]", slot).addEventListener("change", e => uploadKuva(slot, e));
         $(".photo-delete", slot).addEventListener("click", () => poistaKuva(slot));
+        $(".photo-draw", slot).addEventListener("click", () => avaaPiirto(slot));
     });
 
     $("#btnAvaaKaikki").addEventListener("click", () => {
@@ -899,6 +900,7 @@ async function loadHuoneisto(i) {
     $("#btnAvaaKaikki").textContent = "Avaa kaikki";
     $("#huoneistoForm").classList.remove("loading");
     loadKuvat(apt);
+    updatePhotoBadges();
     state.loading = false;
 }
 
@@ -975,7 +977,18 @@ function setSlotImage(slot, src) {
         img.removeAttribute("src");
         $(".photo-text", slot).hidden = false;
     }
+    updatePhotoBadges();
     updatePhotoCount();
+}
+
+const merkinnatKey = idx => `kuva${idx}_merkinnat`;
+
+function updatePhotoBadges() {
+    $$(".photo-slot").forEach(slot => {
+        const m = state.cur[merkinnatKey(slot.dataset.index)];
+        $(".photo-badge", slot).hidden = !(slot.dataset.uploaded === "1" && Array.isArray(m) && m.length);
+        $(".photo-draw", slot).innerHTML = Array.isArray(m) && m.length ? "&#9998; Muokkaa merkintöjä" : "&#9998; Piirrä merkinnät";
+    });
 }
 
 function updatePhotoCount() {
@@ -1012,6 +1025,13 @@ async function uploadKuva(slot, e) {
         form.append("index", idx);
         form.append("file", await compressImage(file), "image.jpg");
         await api("/upload-image", { method: "POST", body: form });
+        // uusi kuva → vanhat merkinnät ja alkuperäinen kuva eivät enää koske sitä
+        poistaOrig(apt, idx);
+        if (state.huoneistot[state.current] === apt && state.cur[merkinnatKey(idx)]) {
+            delete state.cur[merkinnatKey(idx)];
+            onChange();
+        }
+        updatePhotoBadges();
         setSaveStatus("saved", "Kuva tallennettu");
     } catch (err) {
         console.error(err);
@@ -1028,13 +1048,94 @@ async function poistaKuva(slot) {
     if (!apt || slot.dataset.uploaded !== "1") return;
     if (!confirm("Poistetaanko kuva?")) return;
     try {
-        await postJSON("/delete-image", { kohdeId: state.kohdeId, huoneisto: slugify(apt), filename: `kuva${slot.dataset.index}.jpg` });
+        const idx = slot.dataset.index;
+        await postJSON("/delete-image", { kohdeId: state.kohdeId, huoneisto: slugify(apt), filename: `kuva${idx}.jpg` });
+        poistaOrig(apt, idx);
+        if (state.cur[merkinnatKey(idx)]) { delete state.cur[merkinnatKey(idx)]; onChange(); }
         setSlotImage(slot, null);
         toast("Kuva poistettu");
     } catch (e) {
         console.error(e);
         toast("Kuvan poisto epäonnistui", true);
     }
+}
+
+/* ---------- Piirtotyökalu ----------
+   kuvaN.jpg      = raporttiin menevä kuva (merkinnät poltettuna)
+   kuvaN_orig.jpg = alkuperäinen kuva ilman merkintöjä
+   data: kuvaN_merkinnat = merkinnät vektorimuodossa (muokattavissa) */
+
+function poistaOrig(apt, idx) {
+    postJSON("/delete-image", { kohdeId: state.kohdeId, huoneisto: slugify(apt), filename: `kuva${idx}_orig.jpg` })
+        .catch(() => {});
+}
+
+async function haeKuvaBlob(apt, filename) {
+    const res = await fetch(`${API_URL}/get-image/${encodeURIComponent(state.kohdeId)}/${slugify(apt)}/${filename}?t=${Date.now()}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`${res.status}`);
+    return res.blob();
+}
+
+function blobToImage(blob) {
+    return new Promise((resolve, reject) => {
+        const im = new Image();
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = URL.createObjectURL(blob);
+    });
+}
+
+async function uploadKuvaBlob(apt, index, blob) {
+    const form = new FormData();
+    form.append("kohde_id", state.kohdeId);
+    form.append("huoneisto_slug", slugify(apt));
+    form.append("index", index);
+    form.append("file", blob, "image.jpg");
+    await api("/upload-image", { method: "POST", body: form });
+}
+
+async function avaaPiirto(slot) {
+    const apt = state.huoneistot[state.current];
+    const idx = slot.dataset.index;
+    if (!apt || slot.dataset.uploaded !== "1") return;
+    if (slot.classList.contains("uploading")) { toast("Odota, kuva tallentuu vielä…"); return; }
+    if (!navigator.onLine) { toast("Piirtotyökalu tarvitsee verkkoyhteyden.", true); return; }
+
+    slot.classList.add("uploading");
+    let base, tarvitseeOrig = false;
+    try {
+        let blob = await haeKuvaBlob(apt, `kuva${idx}_orig.jpg`);
+        if (!blob) {
+            blob = await haeKuvaBlob(apt, `kuva${idx}.jpg`);
+            tarvitseeOrig = true;
+        }
+        if (!blob) throw new Error("kuvaa ei löytynyt");
+        base = { blob, img: await blobToImage(blob) };
+    } catch (e) {
+        console.error(e);
+        toast("Kuvan avaus piirtotyökaluun epäonnistui.", true);
+        return;
+    } finally {
+        slot.classList.remove("uploading");
+    }
+
+    Piirto.open(base.img, state.cur[merkinnatKey(idx)], async (blob, shapes) => {
+        setSaveStatus("saving", "Tallennetaan merkintöjä…");
+        if (tarvitseeOrig) {
+            await uploadKuvaBlob(apt, `${idx}_orig`, base.blob);
+            tarvitseeOrig = false;
+        }
+        await uploadKuvaBlob(apt, idx, blob);
+        if (state.huoneistot[state.current] === apt) {
+            if (shapes.length) state.cur[merkinnatKey(idx)] = shapes;
+            else delete state.cur[merkinnatKey(idx)];
+            onChange();
+            setSlotImage(slot, URL.createObjectURL(blob));
+        }
+        setSaveStatus("saved", "Merkinnät tallennettu");
+        toast(shapes.length ? "Merkinnät tallennettu raportin kuvaan" : "Merkinnät poistettu kuvasta");
+    });
 }
 
 /* ==========================================================
