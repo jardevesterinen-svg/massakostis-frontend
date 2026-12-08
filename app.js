@@ -705,15 +705,34 @@ function buildHuoneistoForm() {
     });
 }
 
+// Raportissa kuntoluokka on 4, jos kohteessa ei ole valittua kuntoluokkaa,
+// havaintoja, toimenpiteitä eikä huomiota (sama sääntö kuin backendissä).
+const KL_OLETUS = "4";
+
+function oletusKL(k, d = state.cur) {
+    const osio = OSIOT.find(o => o.key === k);
+    if (!osio || osio.valinnainen || d[`kuntoluokka__${k}`] || d[`${k}_huomio`] === "Kyllä") return "";
+    const teksti = ["havainnot", "toimenpiteet"].some(t =>
+        (d[`${k}_${t}_textarea`] || d[`${k}_${t}_select`] || "").trim());
+    return teksti ? "" : KL_OLETUS;
+}
+
 function applyOsio(item) {
     const k = item.dataset.osio;
     const d = state.cur;
     const kl = d[`kuntoluokka__${k}`] || "";
-    $$("[data-kl]", item).forEach(b => b.classList.toggle("on", b.dataset.kl === kl));
-    $(".kl-hint", item).textContent = KL_SELITYS[kl] || "";
+    const oletus = oletusKL(k);
+    $$("[data-kl]", item).forEach(b => {
+        b.classList.toggle("on", b.dataset.kl === kl);
+        b.classList.toggle("default", b.dataset.kl === oletus);
+    });
+    $(".kl-hint", item).textContent = kl ? (KL_SELITYS[kl] || "")
+        : oletus ? `Ei havaintoja → raporttiin tulee kuntoluokka ${oletus}. Valitse toinen kuntoluokka tarvittaessa.` : "";
     const pill = $(".pill-kl", item);
-    pill.textContent = kl ? `KL ${kl}` : "KL –";
-    pill.className = "pill pill-kl" + (kl ? ` kl-${kl}` : "");
+    const shown = kl || oletus;
+    pill.textContent = shown ? `KL ${shown}` : "KL –";
+    pill.className = "pill pill-kl" + (shown ? ` kl-${shown}` : "") + (!kl && oletus ? " pill-oletus" : "");
+    pill.title = !kl && oletus ? "Oletus: ei havaintoja" : "";
     const huomio = d[`${k}_huomio`] === "Kyllä";
     $("[data-huomio]", item).checked = huomio;
     $(".pill-huomio", item).hidden = !huomio;

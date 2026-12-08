@@ -915,3 +915,7 @@ body.no-scroll { overflow: hidden; }
 .piirto-text[hidden] { display: none; }
 .piirto-text input { width: min(260px, 52vw); min-height: 40px; font-size: 16px; }
 .piirto-bar button[data-t="text"] { font-weight: 700; font-family: var(--font); }
+
+/* Oletuskuntoluokka (ei havaintoja) */
+.opt-kl.default:not(.on) { border-style: dashed; border-color: #27b463; color: #146b38; }
+.pill-oletus { opacity: .7; outline: 1px dashed currentColor; outline-offset: -1px; }
