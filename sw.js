@@ -1,6 +1,6 @@
 /* Network-first: uusin versio haetaan aina verkosta, välimuistia
    käytetään vain, kun yhteyttä ei ole (offline-käyttö kohteessa). */
-const CACHE = "massakostis-v9";
+const CACHE = "massakostis-v10";
 const ASSETS = ["/", "/index.html", "/app.js", "/styles.css", "/lauseet.json", "/manifest.json", "/piirto.js", "/rakmentor-logo.png"];
 
 self.addEventListener("install", event => {

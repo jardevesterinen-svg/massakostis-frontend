@@ -17,6 +17,8 @@ const Piirto = (() => {
     const PAKSUUS = { ohut: 0.004, paksu: 0.008 };   // suhteessa kuvan leveyteen
 
     let el, canvas, ctx, img, shapes, current, opts, onSave, rect;
+    let textBox, textInput, editing = null;   // editing = { index, pt }
+    const TEKSTIKOKO = { ohut: 0.042, paksu: 0.06 };    // fonttikoko suhteessa kuvan leveyteen (PDF:ssä n. 10 pt / 15 pt)
     const tool = { t: "rect", c: VARIT[0].c, w: PAKSUUS.paksu, f: false };
 
     /* ---------- DOM (rakennetaan kerran) ---------- */
@@ -31,6 +33,7 @@ const Piirto = (() => {
                     <button type="button" data-t="ellipse" title="Ellipsi">◯<span>Ellipsi</span></button>
                     <button type="button" data-t="pen" title="Vapaa piirto">✎<span>Kynä</span></button>
                     <button type="button" data-t="arrow" title="Nuoli">➚<span>Nuoli</span></button>
+                    <button type="button" data-t="text" title="Teksti – napauta kuvaa">T<span>Teksti</span></button>
                 </div>
                 <div class="piirto-group" data-g="color">
                     ${VARIT.map(v => `<button type="button" class="swatch" data-c="${v.c}" title="${v.nimi}" style="--sw:${v.c}"></button>`).join("")}
@@ -45,9 +48,15 @@ const Piirto = (() => {
                     <button type="button" data-act="clear" title="Poista kaikki merkinnät">✕<span>Tyhjennä</span></button>
                 </div>
             </div>
-            <div class="piirto-stage"><canvas></canvas></div>
+            <div class="piirto-stage"><canvas></canvas>
+                <div class="piirto-text" hidden>
+                    <input type="text" maxlength="60" placeholder="Kirjoita teksti, esim. kopo" enterkeyhint="done">
+                    <button type="button" class="btn btn-primary btn-sm" data-act="text-ok">OK</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-act="text-del" hidden>Poista</button>
+                </div>
+            </div>
             <div class="piirto-foot">
-                <span class="hint piirto-hint">Vedä kuvan päälle. Merkinnät tulostuvat raportin kuvaan.</span>
+                <span class="hint piirto-hint">Vedä kuvan päälle. Tekstin lisäät napauttamalla kuvaa, ja olemassa olevaa tekstiä napauttamalla voit muokata sitä.</span>
                 <button type="button" class="btn btn-outline" data-act="cancel">Peruuta</button>
                 <button type="button" class="btn btn-primary" data-act="save">Tallenna merkinnät</button>
             </div>`;
@@ -69,6 +78,20 @@ const Piirto = (() => {
         });
         el.querySelector("[data-act=save]").addEventListener("click", save);
 
+        textBox = el.querySelector(".piirto-text");
+        textInput = textBox.querySelector("input");
+        textBox.querySelector("[data-act=text-ok]").addEventListener("click", commitText);
+        textBox.querySelector("[data-act=text-del]").addEventListener("click", () => {
+            if (editing && editing.index >= 0) shapes.splice(editing.index, 1);
+            editing = null;
+            textBox.hidden = true;
+            render();
+        });
+        textInput.addEventListener("keydown", e => {
+            if (e.key === "Enter") { e.preventDefault(); commitText(); }
+            if (e.key === "Escape") { e.preventDefault(); cancelText(); }
+        });
+
         canvas.addEventListener("pointerdown", down);
         canvas.addEventListener("pointermove", move);
         canvas.addEventListener("pointerup", up);
@@ -76,6 +99,7 @@ const Piirto = (() => {
         window.addEventListener("resize", () => { if (!el.hidden) layout(); });
         document.addEventListener("keydown", e => {
             if (el.hidden) return;
+            if (editing) return;
             if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); shapes.pop(); render(); }
         });
     }
@@ -88,16 +112,19 @@ const Piirto = (() => {
     }
 
     let alku = "[]";
-    const dirty = () => JSON.stringify(shapes) !== alku;
+    const puhdas = arr => JSON.stringify(arr.map(({ _bb, ...s }) => s));
+    const dirty = () => puhdas(shapes) !== alku;
 
     /* ---------- Avaus / sulku ---------- */
     function open(image, existing, saveCb) {
         if (!el) build();
         img = image;
         shapes = JSON.parse(JSON.stringify(existing || []));
-        alku = JSON.stringify(shapes);
+        alku = puhdas(shapes);
         onSave = saveCb;
         current = null;
+        editing = null;
+        if (textBox) textBox.hidden = true;
         el.hidden = false;
         document.body.classList.add("no-scroll");
         syncBar();
@@ -105,6 +132,8 @@ const Piirto = (() => {
     }
 
     function close() {
+        editing = null;
+        textBox.hidden = true;
         el.hidden = true;
         document.body.classList.remove("no-scroll");
     }
@@ -137,6 +166,11 @@ const Piirto = (() => {
         const varjo = s.c.toUpperCase() === "#FFFFFF" || s.c.toUpperCase() === "#FFD400";
         c.shadowColor = varjo ? "rgba(0,0,0,.55)" : "rgba(0,0,0,.25)";
         c.shadowBlur = lw * 0.8;
+
+        if (s.t === "text") {
+            drawText(c, s, W, H);
+            return;
+        }
 
         c.beginPath();
         if (s.t === "pen") {
@@ -177,6 +211,81 @@ const Piirto = (() => {
         c.shadowBlur = 0;
     }
 
+    function textFont(s, W) {
+        const px = Math.max(12, (s.s || TEKSTIKOKO.paksu) * W);
+        return { px, font: `bold ${px}px "Atkinson Hyperlegible", Arial, sans-serif` };
+    }
+
+    /* Teksti: ääriviiva vastavärillä, jotta se erottuu kaikilta pinnoilta.
+       Piste = tekstin vasen yläkulma. */
+    function drawText(c, s, W, H) {
+        const { px, font } = textFont(s, W);
+        const [x, y] = [s.pts[0][0] * W, s.pts[0][1] * H];
+        c.save();
+        c.shadowBlur = 0;
+        c.font = font;
+        c.textBaseline = "top";
+        const vaalea = ["#FFFFFF", "#FFD400"].includes(s.c.toUpperCase());
+        c.lineJoin = "round";
+        c.lineWidth = px * 0.22;
+        c.strokeStyle = vaalea ? "rgba(0,0,0,.85)" : "rgba(255,255,255,.95)";
+        c.strokeText(s.text, x, y);
+        c.fillStyle = s.c;
+        c.fillText(s.text, x, y);
+        s._bb = [x / W, y / H, (x + c.measureText(s.text).width) / W, (y + px * 1.15) / H];
+        c.restore();
+    }
+
+    function hitText(p) {
+        for (let i = shapes.length - 1; i >= 0; i--) {
+            const s = shapes[i];
+            if (s.t !== "text" || !s._bb) continue;
+            const [x1, y1, x2, y2] = s._bb, m = 0.01;
+            if (p[0] >= x1 - m && p[0] <= x2 + m && p[1] >= y1 - m && p[1] <= y2 + m) return i;
+        }
+        return -1;
+    }
+
+    function startText(p) {
+        const i = hitText(p);
+        editing = { index: i, pt: i >= 0 ? shapes[i].pts[0] : p };
+        textInput.value = i >= 0 ? shapes[i].text : "";
+        textBox.querySelector("[data-act=text-del]").hidden = i < 0;
+        // syöttökenttä napautuskohtaan (pysyy kuvan sisällä)
+        const stage = el.querySelector(".piirto-stage").getBoundingClientRect();
+        const r = canvas.getBoundingClientRect();
+        textBox.hidden = false;
+        const bw = textBox.offsetWidth, bh = textBox.offsetHeight;
+        const left = Math.min(Math.max(r.left + editing.pt[0] * r.width - stage.left, 8), stage.width - bw - 8);
+        const top = Math.min(Math.max(r.top + editing.pt[1] * r.height - stage.top - bh - 8, 8), stage.height - bh - 8);
+        textBox.style.left = left + "px";
+        textBox.style.top = top + "px";
+        textInput.focus();
+        textInput.select();
+    }
+
+    function commitText() {
+        if (!editing) return;
+        const t = textInput.value.trim();
+        if (editing.index >= 0) {
+            if (t) shapes[editing.index].text = t;
+            else shapes.splice(editing.index, 1);
+        } else if (t) {
+            shapes.push({ t: "text", c: tool.c, s: tool.w === PAKSUUS.ohut ? TEKSTIKOKO.ohut : TEKSTIKOKO.paksu,
+                          pts: [[+editing.pt[0].toFixed(4), +editing.pt[1].toFixed(4)]], text: t });
+        }
+        editing = null;
+        textBox.hidden = true;
+        textInput.blur();
+        render();
+    }
+
+    function cancelText() {
+        editing = null;
+        textBox.hidden = true;
+        render();
+    }
+
     function render() {
         const W = canvas.width, H = canvas.height;
         ctx.clearRect(0, 0, W, H);
@@ -195,9 +304,11 @@ const Piirto = (() => {
 
     function down(e) {
         if (current) return;   // toinen sormi (zoomaus tms.) ei aloita uutta merkintää
-        canvas.setPointerCapture(e.pointerId);
         rect = canvas.getBoundingClientRect();
         const p = pos(e);
+        if (editing) { commitText(); return; }        // napautus muualle hyväksyy kirjoitetun tekstin
+        if (tool.t === "text") { e.preventDefault(); startText(p); return; }
+        canvas.setPointerCapture(e.pointerId);
         current = { t: tool.t, c: tool.c, w: tool.w, f: tool.f && (tool.t === "rect" || tool.t === "ellipse"), pts: [p, p] };
         if (tool.t === "pen") current.pts = [p];
         current._id = e.pointerId;
@@ -232,6 +343,7 @@ const Piirto = (() => {
 
     /* ---------- Tallennus: merkinnät poltetaan täysikokoiseen kuvaan ---------- */
     async function save() {
+        if (editing) commitText();
         const btn = el.querySelector("[data-act=save]");
         btn.disabled = true;
         try {
@@ -243,7 +355,7 @@ const Piirto = (() => {
             c.drawImage(img, 0, 0, W, H);
             shapes.forEach(s => drawShape(c, s, W, H));
             const blob = await new Promise(r => out.toBlob(r, "image/jpeg", 0.85));
-            await onSave(blob, shapes);
+            await onSave(blob, shapes.map(({ _bb, ...s }) => s));
             close();
         } catch (err) {
             console.error(err);

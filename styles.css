@@ -903,3 +903,15 @@ body.no-scroll { overflow: hidden; }
     .piirto-foot .piirto-hint { display: none; }
     .piirto-foot .btn { flex: 1; }
 }
+
+/* Tekstityökalu */
+.piirto-stage { position: relative; }
+.piirto-text {
+    position: absolute; z-index: 3;
+    display: flex; gap: 6px; align-items: center;
+    background: #2b2f38; padding: 6px; border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.45);
+}
+.piirto-text[hidden] { display: none; }
+.piirto-text input { width: min(260px, 52vw); min-height: 40px; font-size: 16px; }
+.piirto-bar button[data-t="text"] { font-weight: 700; font-family: var(--font); }
