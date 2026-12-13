@@ -91,6 +91,7 @@ const state = {
     huoneistot: [],          // lopullinen lista raportin järjestyksessä
     current: 0,
     kaikkiKohteet: [],
+    muutettu: {},            // {kohdeId: ISO-aika} viimeisin muutos
     loading: false,
     statusCache: {},
     cur: {},                 // nykyisen huoneiston data (kaikki avaimet säilyvät)
@@ -242,6 +243,7 @@ async function openTab(name) {
         loadHuoneisto(state.current);
     }
     if (name === "raportti") refreshTilanne();
+    if (name === "perustiedot") $("#kohde_haku").dispatchEvent(new Event("input"));
 }
 
 /* ==========================================================
@@ -331,6 +333,7 @@ const saveMetadata = debounce(async () => {
     try {
         await postJSON("/save-metadata", { kohde_id: state.kohdeId, metadata: collectMetadata() });
         setSaveStatus("saved", "Tallennettu");
+        merkitseMuutos();
         if (!state.kaikkiKohteet.includes(state.kohdeId)) {
             state.kaikkiKohteet.push(state.kohdeId);
             state.kaikkiKohteet.sort();
@@ -363,6 +366,7 @@ async function haeKohteet() {
     try {
         const data = await api("/list-kohteet");
         state.kaikkiKohteet = data.kohteet || [];
+        state.muutettu = data.muutettu || {};
         renderKohdeLista(state.kaikkiKohteet);
     } catch (e) {
         console.error("Kohdehaku epäonnistui", e);
@@ -377,15 +381,42 @@ function renderKohdeLista(lista) {
         div.innerHTML = '<span class="hint">Ei kohteita.</span>';
         return;
     }
-    // uusimmat (päivämäärän mukaan) ensin
+    // viimeksi muutettu ensin (vanha backend ei kerro muutosaikaa → tarkastuspäivän mukaan)
     const pvm = id => (/(\d{4}-\d{2}-\d{2})$/.exec(id) || [, ""])[1];
-    lista.slice().sort((a, b) => pvm(b).localeCompare(pvm(a)) || a.localeCompare(b)).forEach(id => {
+    const aika = id => state.muutettu[id] || pvm(id);
+    lista.slice().sort((a, b) => aika(b).localeCompare(aika(a)) || a.localeCompare(b)).forEach(id => {
         const b = document.createElement("button");
         b.className = "chip" + (id === state.kohdeId ? " on" : "");
         b.textContent = id;
+        const m = state.muutettu[id];
+        if (m) {
+            const s = document.createElement("small");
+            s.className = "chip-time";
+            s.textContent = muutosaika(m);
+            b.appendChild(s);
+            b.title = "Muutettu " + new Date(m).toLocaleString("fi-FI");
+        }
         b.addEventListener("click", () => lataaKohde(id));
         div.appendChild(b);
     });
+}
+
+function muutosaika(iso) {
+    const d = new Date(iso);
+    if (isNaN(d)) return "";
+    const nyt = new Date();
+    const klo = d.toLocaleTimeString("fi-FI", { hour: "2-digit", minute: "2-digit" });
+    const paiva = x => x.toDateString();
+    if (paiva(d) === paiva(nyt)) return `tänään ${klo}`;
+    const eilen = new Date(nyt); eilen.setDate(nyt.getDate() - 1);
+    if (paiva(d) === paiva(eilen)) return `eilen ${klo}`;
+    return d.toLocaleDateString("fi-FI", d.getFullYear() === nyt.getFullYear()
+        ? { day: "numeric", month: "numeric" } : { day: "numeric", month: "numeric", year: "numeric" });
+}
+
+// Tallennus siirtää kohteen listan kärkeen (lista päivittyy, kun se seuraavan kerran piirretään)
+function merkitseMuutos(id = state.kohdeId) {
+    if (id) state.muutettu[id] = new Date().toISOString().replace(/\.\d+Z$/, "Z");
 }
 
 async function lataaKohde(id) {
@@ -849,6 +880,7 @@ async function syncHuoneisto(apt, kohdeId = state.kohdeId) {
         await postJSON("/upload-data", { kohde_id: kohdeId, huoneisto_slug: slugify(apt), data });
         const now = JSON.parse(localStorage.getItem(key) || "null");
         if (now && now.ts === ts) localStorage.removeItem(key);
+        merkitseMuutos(kohdeId);
         setSaveStatus("saved", "Tallennettu");
     } catch (e) {
         console.error(e);
