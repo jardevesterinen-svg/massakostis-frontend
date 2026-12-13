@@ -1,9 +1,9 @@
 {
-  "name": "Kosteuskartoitus",
+  "name": "Kosteuskartoitus – Rakmentor",
   "short_name": "Kosteus",
   "start_url": "/index.html",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#2e7d32",
-  "icons": []
+  "background_color": "#F5F5F5",
+  "theme_color": "#3B404C",
+  "icons": [{ "src": "rakmentor-logo.png", "sizes": "641x125", "type": "image/png" }]
 }
