@@ -92,6 +92,7 @@ const state = {
     current: 0,
     kaikkiKohteet: [],
     muutettu: {},            // {kohdeId: ISO-aika} viimeisin muutos
+    nimet: {},               // {kohdeId: {nimi, paiva}} metadatasta
     loading: false,
     statusCache: {},
     cur: {},                 // nykyisen huoneiston data (kaikki avaimet säilyvät)
@@ -284,7 +285,8 @@ function bindPerustiedot() {
 
     $("#kohde_haku").addEventListener("input", e => {
         const q = e.target.value.toLowerCase();
-        renderKohdeLista(state.kaikkiKohteet.filter(k => k.toLowerCase().includes(q)));
+        renderKohdeLista(state.kaikkiKohteet.filter(k =>
+            k.toLowerCase().includes(q) || (state.nimet[k]?.nimi || "").toLowerCase().includes(q)));
     });
 
     $("#btnUusiKohde").addEventListener("click", resetKohde);
@@ -309,7 +311,7 @@ function ensureKohdeId() {
 
 function updateKohdeIdInfo() {
     $("#kohdeIdInfo").textContent = state.kohdeId
-        ? `Kohteen tunnus: ${state.kohdeId}`
+        ? `Kohteen tunnus: ${state.kohdeId} (tunnus ei muutu, vaikka nimeä tai päivää korjataan)`
         : "Uusi kohde tallentuu, kun nimi ja tarkastuspäivä on täytetty.";
 }
 
@@ -334,6 +336,8 @@ const saveMetadata = debounce(async () => {
         await postJSON("/save-metadata", { kohde_id: state.kohdeId, metadata: collectMetadata() });
         setSaveStatus("saved", "Tallennettu");
         merkitseMuutos();
+        state.nimet[state.kohdeId] = { nimi: $("#kohde_nimi").value.trim(), paiva: $("#kohde_paiva").value };
+        if (!$("#tab-perustiedot").hidden) $("#kohde_haku").dispatchEvent(new Event("input"));
         if (!state.kaikkiKohteet.includes(state.kohdeId)) {
             state.kaikkiKohteet.push(state.kohdeId);
             state.kaikkiKohteet.sort();
@@ -367,6 +371,7 @@ async function haeKohteet() {
         const data = await api("/list-kohteet");
         state.kaikkiKohteet = data.kohteet || [];
         state.muutettu = data.muutettu || {};
+        state.nimet = data.nimet || {};
         renderKohdeLista(state.kaikkiKohteet);
     } catch (e) {
         console.error("Kohdehaku epäonnistui", e);
@@ -387,15 +392,18 @@ function renderKohdeLista(lista) {
     lista.slice().sort((a, b) => aika(b).localeCompare(aika(a)) || a.localeCompare(b)).forEach(id => {
         const b = document.createElement("button");
         b.className = "chip" + (id === state.kohdeId ? " on" : "");
-        b.textContent = id;
+        // näytetään kohteen nimi ja tarkastuspäivä (korjattu nimi näkyy heti), tunnus vain vihjeessä
+        const n = state.nimet[id] || {};
+        const p = n.paiva || pvm(id);
+        b.textContent = (n.nimi || id) + (n.nimi && p ? ` · ${p.split("-").reverse().map(Number).join(".")}` : "");
         const m = state.muutettu[id];
         if (m) {
             const s = document.createElement("small");
             s.className = "chip-time";
             s.textContent = muutosaika(m);
             b.appendChild(s);
-            b.title = "Muutettu " + new Date(m).toLocaleString("fi-FI");
         }
+        b.title = `Tunnus: ${id}` + (m ? `\nMuutettu ${new Date(m).toLocaleString("fi-FI")}` : "");
         b.addEventListener("click", () => lataaKohde(id));
         div.appendChild(b);
     });
