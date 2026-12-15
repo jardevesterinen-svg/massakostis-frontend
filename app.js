@@ -1196,6 +1196,10 @@ async function avaaPiirto(slot) {
 function bindRaportti() {
     $("#btnPaivitaTilanne").addEventListener("click", () => refreshTilanne(true));
     $("#btnCreatePdf").addEventListener("click", generatePDF);
+    // valinta muistetaan tällä laitteella
+    const ppi = $("#pienennaKuvat");
+    ppi.checked = localStorage.getItem("pdf_pienenna_kuvat") === "1";
+    ppi.addEventListener("change", () => localStorage.setItem("pdf_pienenna_kuvat", ppi.checked ? "1" : "0"));
 }
 
 async function fetchAll(force = false) {
@@ -1276,8 +1280,13 @@ async function generatePDF() {
 
     $("#pdfOverlay").hidden = false;
     try {
-        const data = await api(`/generate-report/${encodeURIComponent(state.kohdeId)}`, { method: "POST" });
+        const ppi = $("#pienennaKuvat").checked ? "?ppi=150" : "";
+        const data = await api(`/generate-report/${encodeURIComponent(state.kohdeId)}${ppi}`, { method: "POST" });
         if (!data.url) throw new Error(data.error || "Tuntematon virhe");
+        if (data.koko_kt) {
+            const koko = data.koko_kt >= 1024 ? `${(data.koko_kt / 1024).toFixed(1).replace(".", ",")} Mt` : `${data.koko_kt} kt`;
+            toast(`Raportti valmis (${koko}${data.ppi ? `, kuvat ${data.ppi} ppi` : ""})`);
+        }
         const url = data.url + "?t=" + Date.now();
         if (win) win.location.href = url;
         else window.location.href = url;
